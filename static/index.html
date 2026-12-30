@@ -40,6 +40,21 @@ h2{margin:8px 0;overflow-wrap:anywhere}
 .row .open{flex:1;text-align:left;border:0;overflow-wrap:anywhere}
 dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;width:min(420px,90%)}
 #volume{width:120px;vertical-align:middle;accent-color:var(--hot)}
+footer{padding:4px 10px;font-size:14px}
+#mini,#extra:not([hidden]){display:flex;align-items:center;gap:4px}
+#extra{justify-content:center}
+#mini button,#extra button{border:0;min-width:44px;min-height:40px}
+#mini #expand{flex:1;min-width:0;text-align:left;padding:2px 4px}
+#now,#time{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#time{opacity:.75;font-size:12px}
+#seek{display:block;width:100%;height:14px;margin:0}
+#bar{height:6px}
+nav{margin:2px 0 0;padding-top:2px}
+nav button{padding:3px;gap:0;font-size:12px}
+nav button svg{width:20px;height:20px}
+input[type=range]{padding:0;border:0;background:transparent;accent-color:var(--hot)}
+#extra label{display:flex;align-items:center;gap:8px;flex:1}
+#volume{flex:1;width:auto;min-width:0}
 </style>
 <main>
   <h1>Crate</h1>
@@ -56,14 +71,15 @@ dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-
 </dialog>
 <footer>
   <div id="dl" hidden><progress id="bar" max="100" aria-label="Download progress"></progress> <span id="pct"></span></div>
-  <b id="now">Nothing playing</b>
-  <div class="row"><span id="time">0:00</span></div>
-  <input id="seek" type="range" min="0" max="100" value="0" aria-label="Seek">
-  <div class="row">
-    <button id="shuffle" aria-pressed="false">Shuffle</button>
+  <div id="mini">
+    <button id="expand" aria-expanded="false" title="More controls"><b id="now">Nothing playing</b><span id="time">0:00</span></button>
     <button id="prev">Previous</button>
     <button id="play">Play</button>
     <button id="next">Next</button>
+  </div>
+  <input id="seek" type="range" min="0" max="100" value="0" aria-label="Seek">
+  <div id="extra" hidden>
+    <button id="shuffle" aria-pressed="false">Shuffle</button>
     <button id="repeat" aria-pressed="false">Repeat: off</button>
     <label>Volume <input id="volume" type="range" min="0" max="100" value="100"></label>
   </div>
@@ -128,7 +144,11 @@ function hold(on) {
 async function api(url, body) {
   if (url !== '/api/download') return send(url, body);
   active++; hold(true);
-  const show = n => { $('bar').value = n; $('pct').textContent = `Downloading ${n}%`; };
+  const began = Date.now();
+  const show = n => {
+    $('bar').value = n;
+    $('pct').textContent = n ? `Downloading ${n}%` : `Preparing… ${Math.round((Date.now() - began) / 1000)}s`;
+  };
   show(0); $('dl').hidden = false;
   const timer = setInterval(async () => {
     try { show((await send('/api/progress?id=' + body.id)).percent); } catch {}
@@ -152,7 +172,7 @@ async function download(song) {
   try {
     await api('/api/download', {id:song.id});
     db = await api('/api/library'); say(`Downloaded ${song.title}`);
-  } catch (e) { say(`Download failed: ${e.message}`); }
+  } catch (e) { say(`Download failed: ${e.message}`); alert(`Download failed: ${e.message}`); }
   busy.delete(song.id); render();
 }
 
@@ -454,6 +474,12 @@ control('repeat', 'Repeat', 'Repeat: off');
 
 new ResizeObserver(() => document.body.style.paddingBottom = $('tSearch').closest('footer').offsetHeight + 'px')
   .observe(document.querySelector('footer'));
+
+$('expand').onclick = () => {
+  const open = $('extra').hidden;
+  $('extra').hidden = !open;
+  $('expand').setAttribute('aria-expanded', open);
+};
 
 api('/api/library').then(d => { db = d; show('search'); syncAll(); setInterval(syncAll, 30 * 60 * 1000); }).catch(e => say(e.message));
 </script>

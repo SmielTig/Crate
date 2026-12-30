@@ -41,7 +41,7 @@ Installed by `build.bat`:
 Nothing to install on your PC. The GitHub workflow fetches:
 - Python 3.12, Java 17, Gradle 8.9, Android Gradle plugin 8.7.3 and the Android NDK
 - Chaquopy 16.1.0, Flask, yt-dlp and yt-dlp-ejs
-- QuickJS-NG 0.11.0, the JavaScript engine yt-dlp uses on Android
+- QuickJS-NG 0.12.0, the JavaScript engine yt-dlp uses on Android
 
 The phone needs Android 7 or later and a 64-bit ARM processor.
 
