@@ -38,7 +38,11 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    public void onBackPressed() { moveTaskToBack(true); }
+    public void onBackPressed() {
+        if (page == null) { moveTaskToBack(true); return; }
+        // Back leaves an open playlist first, then sends the app to the background
+        page.evaluateJavascript("goBack()", left -> { if (!"true".equals(left)) moveTaskToBack(true); });
+    }
 
     @Override
     protected void onDestroy() {

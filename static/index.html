@@ -28,19 +28,32 @@ footer .row{border:0;justify-content:center;padding:4px}
 footer button{border-color:#ffffff66}
 #seek{width:min(700px,100%);accent-color:var(--hot)}
 #bar{width:min(500px,70%);accent-color:var(--hot);vertical-align:middle}
+button svg{width:1.1em;height:1.1em;vertical-align:-.15em;margin-right:6px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+footer button{min-width:48px;min-height:44px}
+footer button svg{margin:0}
+nav{margin:6px 0 0;border-top:1px solid #ffffff44;padding-top:6px}
+nav button{flex:1;border:0;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button svg{margin:0;width:22px;height:22px}
+.back{border:0;padding:8px 8px 8px 0}
+.back svg{width:28px;height:28px;margin:0}
+h2{margin:8px 0;overflow-wrap:anywhere}
+.row .open{flex:1;text-align:left;border:0;overflow-wrap:anywhere}
+dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;width:min(420px,90%)}
 #volume{width:120px;vertical-align:middle;accent-color:var(--hot)}
 </style>
 <main>
   <h1>Crate</h1>
-  <nav>
-    <button id="tSearch">Browse</button>
-    <button id="tLib">Library</button>
-    <button id="tLists">Playlists</button>
-  </nav>
   <div id="tools"></div>
   <p id="status" role="status"></p>
   <div id="list"></div>
 </main>
+<dialog id="renamer">
+  <form method="dialog">
+    <input id="newTitle" aria-label="Song name" maxlength="200">
+    <button value="save">Save</button>
+    <button value="cancel">Cancel</button>
+  </form>
+</dialog>
 <footer>
   <div id="dl" hidden><progress id="bar" max="100" aria-label="Download progress"></progress> <span id="pct"></span></div>
   <b id="now">Nothing playing</b>
@@ -54,6 +67,11 @@ footer button{border-color:#ffffff66}
     <button id="repeat" aria-pressed="false">Repeat: off</button>
     <label>Volume <input id="volume" type="range" min="0" max="100" value="100"></label>
   </div>
+  <nav>
+    <button id="tSearch">Browse</button>
+    <button id="tLib">Library</button>
+    <button id="tLists">Playlists</button>
+  </nav>
 </footer>
 <audio id="audio"></audio>
 <script>
@@ -64,9 +82,39 @@ let source = [], queue = [], pos = 0, shuffle = false, repeat = 'off';
 const busy = new Set();
 const fmt = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 
+const ICONS = {
+  'Back':'M20 12H4M11 5l-7 7 7 7',
+  'Rename':'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4',
+  'Browse':'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5',
+  'Library':'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z',
+  'Playlists':'M3 6h13M3 12h13M3 18h8M17 14v7l5-3.500z',
+  'Search':'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5',
+  'Download':'M12 3v12M7 10l5 5 5-5M4 21h16',
+  'Play':'M7 4v16l13-8z', 'Play all':'M7 4v16l13-8z', 'Songs':'M3 6h18M3 12h18M3 18h18',
+  'Pause':'M7 4v16M17 4v16',
+  'Previous':'M6 4v16M19 4l-10 8 10 8z',
+  'Next':'M18 4v16M5 4l10 8-10 8z',
+  'Shuffle':'M3 6h4l10 12h4M3 18h4L17 6h4M18 3l3 3-3 3M18 15l3 3-3 3',
+  'Repeat':'M4 12V9a3 3 0 013-3h13M17 3l3 3-3 3M20 12v3a3 3 0 01-3 3H4M7 15l-3 3 3 3',
+  'Remove':'M5 12h14', 'Delete':'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14',
+  'Delete playlist':'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14',
+  'Create playlist':'M12 5v14M5 12h14', 'Add to playlist':'M12 5v14M5 12h14',
+  'Sync now':'M20 11a8 8 0 00-15-3M4 4v4h4M4 13a8 8 0 0015 3M20 20v-4h-4',
+  'Share playlist':'M12 15V3M7 8l5-5 5 5M5 13v8h14v-8',
+  'Recommended':'M12 3l3 6 6 1-4.500 4 1 6-5.500-3-5.500 3 1-6L3 10l6-1z'
+};
+const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+function control(id, icon, label, extra = '') {
+  const b = $(id);
+  b.innerHTML = svg(icon) + extra;
+  b.title = label;
+  b.setAttribute('aria-label', label);
+}
+
 function el(tag, text, onclick) {
   const e = document.createElement(tag);
   if (text) e.textContent = text;
+  if (tag === 'button' && Object.hasOwn(ICONS, text)) e.insertAdjacentHTML('afterbegin', svg(text));
   if (onclick) e.onclick = onclick;
   return e;
 }
@@ -248,6 +296,10 @@ function songRow(song, ids) {
     return row;
   }
   row.append(el('button', 'Play', () => start(ids || [song.id], song.id)));
+  const pencil = el('button', '', () => rename(song));
+  pencil.innerHTML = svg('Rename'); pencil.title = 'Rename';
+  pencil.setAttribute('aria-label', 'Rename ' + song.title);
+  row.append(pencil);
   if (view === 'lists') {
     row.append(el('button', 'Remove', () => edit('remove', {name:openList, id:song.id})));
     return row;
@@ -270,6 +322,17 @@ function songRow(song, ids) {
 function render() {
   [['tSearch','search'],['tLib','library'],['tLists','lists']].forEach(([i,v]) => $(i).setAttribute('aria-pressed', view === v));
   const list = $('list'); list.replaceChildren();
+  if (view === 'lists' && !db.playlists[openList]) {
+    const names = Object.keys(db.playlists);
+    names.forEach(n => {
+      const row = el('div'); row.className = 'row';
+      const open = el('button', `${n} (${db.playlists[n].length})`, () => openPlaylist(n));
+      open.className = 'open';
+      row.append(open); list.append(row);
+    });
+    if (!names.length) list.append(el('p', 'No playlists yet. Name one above to create it.'));
+    return;
+  }
   let songs = results, ids;
   if (view === 'lists' && tab === 'recs' && db.playlists[openList]) {
     if (recsFor === openList) recs.forEach(s => list.append(recRow(s)));
@@ -284,13 +347,40 @@ function render() {
   songs.forEach(s => list.append(songRow(s, ids)));
   if (!songs.length) list.append(el('p', view === 'search' ? 'Search for a song or artist to begin.'
     : view === 'library' ? 'No songs yet. Download some from Browse.'
-    : 'Pick or create a playlist, then add songs from your Library.'));
+    : 'This playlist is empty. Add songs from your Library.'));
 }
 
+function openPlaylist(name) { openList = name; tab = 'songs'; show('lists'); }
+function goBack() {
+  if (view !== 'lists' || !openList) return false;
+  openPlaylist('');
+  return true;
+}
 function show(v) {
   view = v; say('');
+  const inside = v === 'lists' && !!db.playlists[openList];
+  document.querySelector('h1').hidden = inside;
   const tools = $('tools'); tools.replaceChildren();
-  if (v === 'search' || v === 'lists') {
+  if (inside) {
+    const back = el('button', '', goBack);
+    back.innerHTML = svg('Back'); back.className = 'back';
+    back.setAttribute('aria-label', 'Back to playlists');
+    const bar = el('div'); bar.className = 'row';
+    if (db.sources?.[openList]) bar.append(el('button', 'Sync now', () =>
+      importList('https://www.youtube.com/playlist?list=' + db.sources[openList].list, openList)));
+    if (db.playlists[openList].length) bar.append(el('button', 'Share playlist', share));
+    bar.append(el('button', 'Delete playlist', async () => {
+      if (!confirm(`Delete playlist "${openList}"?`)) return;
+      await edit('delete_list', {name:openList}); openPlaylist('');
+    }));
+    const tabs = el('div'); tabs.className = 'row';
+    const a = el('button', 'Songs', () => { tab = 'songs'; show('lists'); });
+    const r = el('button', 'Recommended', recommend);
+    a.setAttribute('aria-pressed', tab === 'songs');
+    r.setAttribute('aria-pressed', tab === 'recs');
+    tabs.append(a, r);
+    tools.append(back, el('h2', openList), bar, tabs);
+  } else if (v !== 'library') {
     const form = el('form'), input = el('input');
     input.placeholder = v === 'search' ? 'Song, artist, playlist link or share code' : 'New playlist name';
     input.setAttribute('aria-label', input.placeholder);
@@ -300,7 +390,7 @@ function show(v) {
       e.preventDefault();
       const value = input.value.trim();
       if (!value) return;
-      if (v === 'lists') { openList = value; await edit('create', {name:value}); return show('lists'); }
+      if (v === 'lists') { await edit('create', {name:value}); return openPlaylist(value); }
       if (value.startsWith('CRATE1:') || value.includes('list=')) { input.value = ''; return importList(value); }
       say('Searching…');
       try { results = await api('/api/search?q=' + encodeURIComponent(value)); say(''); render(); }
@@ -308,37 +398,25 @@ function show(v) {
     };
     tools.append(form);
   }
-  if (v === 'lists') {
-    const bar = el('div'); bar.className = 'row';
-    Object.keys(db.playlists).forEach(n => {
-      const b = el('button', n, () => { openList = n; tab = 'songs'; show('lists'); });
-      b.setAttribute('aria-pressed', n === openList);
-      bar.append(b);
-    });
-    if (db.sources?.[openList]) bar.append(el('button', 'Sync now', () =>
-      importList('https://www.youtube.com/playlist?list=' + db.sources[openList].list, openList)));
-    if (db.playlists[openList]?.length) bar.append(el('button', 'Share playlist', share));
-    if (db.playlists[openList]) bar.append(el('button', 'Delete playlist', async () => {
-      if (!confirm(`Delete playlist "${openList}"?`)) return;
-      await edit('delete_list', {name:openList}); show('lists');
-    }));
-    tools.append(bar);
-    if (db.playlists[openList]) {
-      const tabs = el('div'); tabs.className = 'row';
-      const a = el('button', 'Songs', () => { tab = 'songs'; show('lists'); });
-      const b = el('button', 'Recommended', recommend);
-      a.setAttribute('aria-pressed', tab === 'songs');
-      b.setAttribute('aria-pressed', tab === 'recs');
-      tabs.append(a, b);
-      tools.append(tabs);
-    }
-  }
   render();
+}
+
+function rename(song) {
+  const d = $('renamer');
+  $('newTitle').value = song.title;
+  d.returnValue = '';
+  d.onclose = async () => {
+    const title = $('newTitle').value.trim();
+    if (d.returnValue !== 'save' || !title) return;
+    await edit('rename_song', {id:song.id, title});
+    if (queue[pos] === song.id) { $('now').textContent = title; tell(); }
+  };
+  d.showModal();
 }
 
 $('tSearch').onclick = () => show('search');
 $('tLib').onclick = () => show('library');
-$('tLists').onclick = () => show('lists');
+$('tLists').onclick = () => { openList = ''; show('lists'); };
 $('play').onclick = () => {
   if (!audio.src) return start(Object.keys(db.songs), Object.keys(db.songs)[0]);
   audio.paused ? audio.play() : audio.pause();
@@ -352,12 +430,12 @@ $('shuffle').onclick = () => {
 };
 $('repeat').onclick = () => {
   repeat = {off:'all', all:'one', one:'off'}[repeat];
-  $('repeat').textContent = 'Repeat: ' + repeat;
+  control('repeat', 'Repeat', 'Repeat: ' + repeat, repeat === 'one' ? ' 1' : '');
   $('repeat').setAttribute('aria-pressed', repeat !== 'off');
 };
 const tell = () => window.Android && Android.state($('now').textContent, !audio.paused);
-audio.onplay = () => { $('play').textContent = 'Pause'; tell(); };
-audio.onpause = () => { $('play').textContent = 'Play'; tell(); };
+audio.onplay = () => { control('play', 'Pause', 'Pause'); tell(); };
+audio.onpause = () => { control('play', 'Play', 'Play'); tell(); };
 audio.onended = () => repeat === 'one' ? (audio.currentTime = 0, audio.play()) : step(1);
 audio.ontimeupdate = () => {
   $('time').textContent = `${fmt(audio.currentTime)} / ${fmt(audio.duration || 0)}`;
@@ -366,6 +444,16 @@ audio.ontimeupdate = () => {
 $('seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 100 * audio.duration; };
 
 $('volume').oninput = e => audio.volume = e.target.value / 100;
+
+['tSearch', 'tLib', 'tLists'].forEach(i => $(i).insertAdjacentHTML('afterbegin', svg($(i).textContent)));
+control('shuffle', 'Shuffle', 'Shuffle');
+control('prev', 'Previous', 'Previous');
+control('play', 'Play', 'Play');
+control('next', 'Next', 'Next');
+control('repeat', 'Repeat', 'Repeat: off');
+
+new ResizeObserver(() => document.body.style.paddingBottom = $('tSearch').closest('footer').offsetHeight + 'px')
+  .observe(document.querySelector('footer'));
 
 api('/api/library').then(d => { db = d; show('search'); syncAll(); setInterval(syncAll, 30 * 60 * 1000); }).catch(e => say(e.message));
 </script>
