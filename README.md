@@ -3,18 +3,30 @@
 A music player for Windows, Mac, Linux and Android. It searches YouTube, saves songs to your device with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and plays them.
 
 ## Features
-- Search and download songs, with a progress bar
-- Play, pause, skip, shuffle and repeat
-- Playlists: create, play, delete and search them, and rename songs
-- Import a YouTube playlist and keep it in sync
-- Share playlists with a code
-- Recommended songs for each playlist
-- Color themes, or make your own
-- Listening stats shown as a bar race
-- On Android: background playback, lock screen controls and screen-off downloads
-- Android if you delete the app and reinstall it at a later time the music is gone. Just download it and update it normally
-- ALL music is stored locally
-- Most songs are .5kb-9mb depending on how long the song is
+
+### Finding and downloading
+Search YouTube by song or artist and download the audio, preferably as M4A, so no conversion is needed. A progress bar shows each download.
+
+### Playback
+Play, pause, skip and seek. **Shuffle** mixes the current queue. **Repeat** cycles through off, all and one. With repeat off, playback stops after the last song. With repeat all and shuffle on, the order is remixed each time round.
+
+### Library and playlists
+Every downloaded song is in your Library. You can filter it by title or artist, rename songs and add them to playlists. Removing a song from a playlist keeps the file. Holding **Delete** in the Library removes it from your device.
+
+### YouTube playlist sync
+Paste a public or unlisted playlist link to import it. Crate checks it at startup, every 30 minutes while running, and when you press **Sync now**. New videos are downloaded and removed ones leave the playlist. A file is deleted only if syncing downloaded it and no other playlist uses it.
+
+### Sharing
+A share code holds the playlist name and YouTube video IDs, not the audio. The person who pastes it downloads the songs themselves. It is a one-time copy and does not update.
+
+### Recommendations
+Crate picks up to three songs from a playlist, reads YouTube's mix for each and suggests up to 15 songs that are not already in it.
+
+### Settings and stats
+The gear icon holds the volume, preset themes, a slider for your own color and your listening time. The bar race shows your top eight creators or songs, building up day by day.
+
+### Android extras
+Music keeps playing with the screen locked, with previous, play/pause and next controls. Downloads hold the phone awake until they finish. Swiping Crate away from recent apps stops both, and some phones need battery restrictions turned off.
 
 ## Download
 
@@ -33,7 +45,15 @@ A music player for Windows, Mac, Linux and Android. It searches YouTube, saves s
 - **Gear icon:** volume, colors and listening time.
 
 ## How it works
-A small Python server runs inside the app, only on your device. The interface is a web page that talks to it. Searching, downloading and syncing need internet. Downloaded songs play offline.
+The interface (`static/index.html`) runs in a window or Android WebView and talks to a Flask server on `127.0.0.1`, so other devices cannot reach it. The server:
+
+1. Asks yt-dlp to search, read playlists or download audio. YouTube needs a JavaScript engine for this: Deno on desktop and QuickJS-NG on Android.
+2. Saves song details, playlists, theme and listening time in `library.json`.
+3. Streams the saved files back to the player.
+
+On Android, Chaquopy runs the Python code, and two Java services handle background playback and downloads. Desktop builds use pywebview for the window.
+
+Searching, downloading, syncing and thumbnails need internet. Downloaded songs play offline.
 
 | File | What it is |
 | --- | --- |
@@ -45,7 +65,7 @@ A small Python server runs inside the app, only on your device. The interface is
 
 ## Dependencies
 - **Desktop:** Python 3.12, Flask, pywebview, yt-dlp with yt-dlp-ejs, and Deno. PyInstaller builds the Windows and Mac apps. Windows also needs the WebView2 Runtime, and Linux needs GTK, WebKit and GStreamer.
-- **Android (fetched by GitHub):** Java 17, Gradle 8.9, Android Gradle plugin 8.7.3, Chaquopy 16.1.0 and QuickJS-NG 0.12.0. (Honestly just download it and hope it works)
+- **Android (fetched by GitHub):** Java 17, Gradle 8.9, Android Gradle plugin 8.7.3, Chaquopy 16.1.0 and QuickJS-NG 0.12.0.
 
 ## Building your own APK
 Push the project to GitHub and add your own signing key as the repository secrets `KEYSTORE_B64` and `KEYSTORE_PASS` (key alias `crate`). The **Build APK** action then publishes `Crate.apk` under **Releases**. Never commit the key.
