@@ -1,5 +1,6 @@
 """Crate music app."""
 import json, os, random, re, sys, threading
+from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from werkzeug.serving import make_server
@@ -204,7 +205,10 @@ def edit():
             song = db["songs"][vid]
             stat = db.setdefault("stats", {}).setdefault(vid, {"seconds": 0})
             stat.update(title=song["title"], artist=song["artist"])
-            stat["seconds"] += min(max(float(d.get("seconds") or 0), 0), 60)
+            heard = min(max(float(d.get("seconds") or 0), 0), 60)
+            stat["seconds"] += heard
+            days, today = stat.setdefault("days", {}), date.today().isoformat()
+            days[today] = days.get(today, 0) + heard
         elif action == "delete_song" and vid in db["songs"]:
             song = db["songs"].pop(vid)
             (MUSIC / song["file"]).unlink(missing_ok=True)

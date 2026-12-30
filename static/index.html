@@ -97,6 +97,17 @@ h2{padding-right:48px}
 #dl #bar{flex:1;width:auto;min-width:0;height:4px}
 #pct{flex:none;font-size:12px;white-space:nowrap}
 .find{width:100%;margin:4px 0}
+button:disabled{opacity:.4;cursor:default}
+.cards{display:flex;gap:8px;margin-bottom:8px}
+.cards div{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:8px}
+.cards small,.cards b{display:block;overflow-wrap:anywhere}
+.when{display:block;text-align:right;opacity:.6;margin:6px 0}
+.race{position:relative;overflow:hidden}
+.bar{position:absolute;left:0;right:0;height:30px;display:flex;align-items:center;gap:8px;padding:0 8px;transition:transform .4s,opacity .4s}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;transition:width .12s linear}
+.bar span{position:relative;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar b{position:relative;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.bar,.bar i{transition:none}}
 </style>
 <main>
   <h1>Crate</h1>
@@ -105,6 +116,7 @@ h2{padding-right:48px}
   </button>
   <dialog id="picker">
     <h2>Settings</h2>
+    <small>Version 24</small>
     <label class="mine">Volume <input id="volume" type="range" min="0" max="100" value="100"></label>
     <h3>Colors</h3>
     <div id="themes" class="row"></div>
@@ -142,9 +154,21 @@ h2{padding-right:48px}
   </nav>
 </footer>
 <audio id="audio"></audio>
+<pre id="errors" style="white-space:pre-wrap;position:fixed;top:0;left:0;right:0;z-index:20;margin:0;background:#900;color:#fff;font-size:12px" hidden></pre>
+<script>
+function report(text) {
+  const box = document.getElementById('errors');
+  box.hidden = false;
+  box.textContent += 'v24: ' + text + '\n';
+  box.onclick = () => { box.hidden = true; box.textContent = ''; };
+}
+window.addEventListener('error', e => report(`${e.message} (line ${e.lineno})`));
+window.addEventListener('unhandledrejection', e => report(String(e.reason)));
+</script>
 <script>
 const $ = id => document.getElementById(id);
 const audio = $('audio');
+audio.addEventListener('error', () => report(`Cannot play ${audio.src.split('/').pop()} (audio error ${audio.error?.code})`));
 let db = {songs:{}, playlists:{}}, view = 'search', results = [], openList = '';
 let source = [], queue = [], pos = 0, shuffle = false, repeat = 'off';
 const busy = new Set();
@@ -480,7 +504,12 @@ function render() {
       const row = el('div'); row.className = 'row';
       const open = el('button', `${n} (${db.playlists[n].length})`, () => openPlaylist(n));
       open.className = 'open';
-      row.append(open); list.append(row);
+      row.append(open);
+      const ids = db.playlists[n].filter(i => db.songs[i]);
+      const go = el('button', 'Play', () => start(ids, shuffle ? ids[Math.floor(Math.random() * ids.length)] : ids[0]));
+      go.disabled = !ids.length;
+      go.setAttribute('aria-label', 'Play ' + n);
+      row.append(go); list.append(row);
     });
     if (!names.length) list.append(el('p', 'No playlists yet. Name one above to create it.'));
     return;
@@ -620,6 +649,109 @@ control('repeat', 'Repeat', 'Repeat: off');
 
 new ResizeObserver(() => document.body.style.paddingBottom = $('tSearch').closest('footer').offsetHeight + 'px')
   .observe(document.querySelector('footer'));
+
+let heard = 0, heardId = '', lastTime = 0;
+async function flush() {
+  const seconds = heard, id = heardId;
+  if (!id || seconds < 1) return;
+  heard = 0;
+  try { db = await api('/api/edit', {action:'listen', id, seconds}); }
+  catch { if (heardId === id) heard += seconds; }
+}
+audio.addEventListener('loadstart', () => lastTime = 0);
+audio.addEventListener('timeupdate', () => {
+  const step = audio.currentTime - lastTime;
+  lastTime = audio.currentTime;
+  if (!audio.paused && step > 0 && step < 2) heard += step;  // bigger jumps are seeking
+  if (heard >= 15) flush();
+});
+audio.addEventListener('pause', flush);
+
+const spent = s => s < 60 ? `${Math.round(s)} sec`
+  : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} hr ${Math.floor(s % 3600 / 60)} min`;
+let raceBy = 'artist', raceTimer;
+function showStats() {
+  clearInterval(raceTimer);
+  const songs = Object.entries(db.stats || {}), box = $('stats');
+  box.replaceChildren();
+  if (!songs.length) return box.append(el('p', 'Play some songs and your listening time shows here.'));
+
+  const items = new Map(), dates = new Set();
+  songs.forEach(([id, x]) => {
+    const key = raceBy === 'artist' ? x.artist || 'Unknown' : id;
+    const item = items.get(key) || {name: raceBy === 'artist' ? key : x.title, total:0, days:{}};
+    item.total += x.seconds;
+    Object.entries(x.days || {}).forEach(([d, n]) => { dates.add(d); item.days[d] = (item.days[d] || 0) + n; });
+    items.set(key, item);
+  });
+  const all = [...items.values()];
+  const total = all.reduce((n, x) => n + x.total, 0);
+  const top = all.reduce((x, y) => y.total > x.total ? y : x);
+
+  const cards = el('div'); cards.className = 'cards';
+  [['Total', spent(total)], [raceBy === 'artist' ? 'Top creator' : 'Top song', top.name]].forEach(([k, v]) => {
+    const c = el('div'); c.append(el('small', k), el('b', v)); cards.append(c);
+  });
+  const controls = el('div'); controls.className = 'row';
+  [['artist', 'Creators'], ['song', 'Songs']].forEach(([k, label]) => {
+    const t = el('button', label, () => { raceBy = k; showStats(); });
+    t.setAttribute('aria-pressed', raceBy === k);
+    controls.append(t);
+  });
+  controls.append(el('button', 'Replay', showStats));
+  const when = el('b'); when.className = 'when';
+  const track = el('div'); track.className = 'race';
+  box.append(cards, controls, when, track);
+
+  // One frame at the start, one for older undated listening, then one per day
+  const older = all.map(x => Math.max(0, x.total - Object.values(x.days).reduce((n, v) => n + v, 0)));
+  const frames = [{label:'Start', values:all.map(() => 0)}];
+  if (older.some(v => v >= 1)) frames.push({label:'Earlier', values:older});
+  let running = older;
+  [...dates].sort().forEach(d => {
+    running = running.map((v, i) => v + (all[i].days[d] || 0));
+    frames.push({label:d, values:running});
+  });
+
+  const bars = all.map((x, i) => {
+    const bar = el('div'); bar.className = 'bar';
+    const fill = el('i'); fill.style.background = `hsl(${i * 67 % 360} 70% 50% / .45)`;
+    bar.append(fill, el('span', x.name), el('b'));
+    track.append(bar);
+    return bar;
+  });
+  const draw = (values, label) => {
+    const order = values.map((v, i) => i).sort((i, j) => values[j] - values[i]);
+    const max = Math.max(1, values[order[0]]);
+    order.forEach((i, rank) => {
+      const bar = bars[i];
+      bar.style.transform = `translateY(${Math.min(rank, 8) * 36}px)`;
+      bar.style.opacity = rank < 8 ? 1 : 0;
+      bar.firstChild.style.width = values[i] / max * 100 + '%';
+      bar.lastChild.textContent = spent(values[i]);
+    });
+    when.textContent = label;
+  };
+  track.style.height = Math.min(all.length, 8) * 36 + 'px';
+
+  const steps = Math.max(3, Math.ceil(50 / (frames.length - 1)));
+  let tick = 0;
+  draw(frames[0].values, frames[0].label);
+  raceTimer = setInterval(() => {
+    tick++;
+    const at = Math.min(tick / steps, frames.length - 1);
+    const n = Math.ceil(at), from = frames[Math.max(0, n - 1)], to = frames[n];
+    const part = at - Math.max(0, n - 1);
+    draw(to.values.map((v, i) => from.values[i] + (v - from.values[i]) * part), to.label);
+    if (at === frames.length - 1) clearInterval(raceTimer);
+  }, 120);
+}
+$('colors').onclick = () => {
+  showStats(); $('picker').showModal();  // open at once, then refresh the totals
+  flush().then(showStats);
+};
+$('hue').oninput = e => paint(fromHue(Number(e.target.value)));
+$('hue').onchange = e => edit('theme', {name:'hue:' + e.target.value});
 
 api('/api/library').then(d => { db = d; show('search'); syncAll(); setInterval(syncAll, 30 * 60 * 1000); }).catch(e => say(e.message));
 </script>
