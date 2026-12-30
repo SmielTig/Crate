@@ -1,0 +1,28 @@
+plugins { id 'com.android.application'; id 'com.chaquo.python' }
+android {
+    namespace 'local.crate'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'local.crate'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    signingConfigs {
+        debug {
+            storeFile file('crate.keystore')
+            storePassword 'android'
+            keyAlias 'crate'
+            keyPassword 'android'
+        }
+    }
+    packaging { jniLibs { useLegacyPackaging true } }
+}
+chaquopy {
+    defaultConfig {
+        version '3.12'
+        pip { install '-r', '../requirements.txt' }
+    }
+}

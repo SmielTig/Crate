@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crate</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#eef1f8;--fg:#151a3a;--line:#c5cce4;--deck:#2536a8;--on:#fff;--hot:#ffb627}
+@media(prefers-color-scheme:dark){:root{--bg:#10132b;--fg:#e8ebfa;--line:#2d3361}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px 'Bricolage Grotesque',system-ui,sans-serif;padding-bottom:240px}
+main{max-width:820px;margin:auto;padding:20px}
+h1{font-size:3rem;margin:0 0 12px}
+button,input,select{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px;padding:6px 12px}
+button{cursor:pointer}
+select option{background:var(--bg)}
+:focus-visible{outline:3px solid var(--hot)}
+nav,form,.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+nav{margin-bottom:16px}
+[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#151a3a}
+form input{flex:1;min-width:0}
+.row{border-bottom:1px solid var(--line);padding:10px 0}
+.row div{flex:1;min-width:200px;overflow-wrap:anywhere}
+.row small{display:block;opacity:.7}
+.row.playing b::before{content:"♪ "}
+footer{position:fixed;bottom:0;left:0;right:0;background:var(--deck);color:var(--on);padding:12px 20px;text-align:center}
+footer .row{border:0;justify-content:center;padding:4px}
+footer button{border-color:#ffffff66}
+#seek{width:min(700px,100%);accent-color:var(--hot)}
+#volume{width:120px;vertical-align:middle;accent-color:var(--hot)}
+</style>
+<main>
+  <h1>Crate</h1>
+  <nav>
+    <button id="tSearch">Browse</button>
+    <button id="tLib">Library</button>
+    <button id="tLists">Playlists</button>
+  </nav>
+  <div id="tools"></div>
+  <p id="status" role="status"></p>
+  <div id="list"></div>
+</main>
+<footer>
+  <b id="now">Nothing playing</b>
+  <div class="row"><span id="time">0:00</span></div>
+  <input id="seek" type="range" min="0" max="100" value="0" aria-label="Seek">
+  <div class="row">
+    <button id="shuffle" aria-pressed="false">Shuffle</button>
+    <button id="prev">Previous</button>
+    <button id="play">Play</button>
+    <button id="next">Next</button>
+    <button id="repeat" aria-pressed="false">Repeat: off</button>
+    <label>Volume <input id="volume" type="range" min="0" max="100" value="100"></label>
+  </div>
+</footer>
+<audio id="audio"></audio>
+<script>
+const $ = id => document.getElementById(id);
+const audio = $('audio');
+let db = {songs:{}, playlists:{}}, view = 'search', results = [], openList = '';
+let source = [], queue = [], pos = 0, shuffle = false, repeat = 'off';
+const busy = new Set();
+const fmt = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+
+function el(tag, text, onclick) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (onclick) e.onclick = onclick;
+  return e;
+}
+async function api(url, body) {
+  const r = await fetch(url, body && {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+  return data;
+}
+const say = t => $('status').textContent = t;
+async function edit(action, extra) {
+  try { db = await api('/api/edit', {action, ...extra}); render(); }
+  catch (e) { say(e.message); }
+}
+async function download(song) {
+  busy.add(song.id); say(`Downloading ${song.title}…`); render();
+  try {
+    await api('/api/download', {id:song.id});
+    db = await api('/api/library'); say(`Downloaded ${song.title}`);
+  } catch (e) { say(`Download failed: ${e.message}`); }
+  busy.delete(song.id); render();
+}
+
+let importing = false;
+function makeCode(name) {
+  const bytes = new TextEncoder().encode(JSON.stringify({n:name, ids:db.playlists[name]}));
+  return 'CRATE1:' + btoa(String.fromCharCode(...bytes));
+}
+function readCode(code) {
+  try {
+    const raw = atob(code.slice(7).replace(/\s/g, ''));
+    const {n, ids} = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0))));
+    const songs = ids.filter(id => /^[\w-]{11}$/.test(id)).map(id => ({id, title:'shared song'}));
+    if (typeof n !== 'string' || !n.trim() || !songs.length) throw 0;
+    return {title:n.trim(), songs};
+  } catch { throw new Error('That share code is incomplete or not valid.'); }
+}
+function share() {
+  const box = el('textarea');
+  box.value = makeCode(openList); box.readOnly = true; box.rows = 3; box.style.width = '100%';
+  box.setAttribute('aria-label', 'Share code');
+  $('tools').querySelector('textarea')?.remove();
+  $('tools').append(box); box.select();
+  say('Send this code to a friend. They paste it into the search box on Browse.');
+  navigator.clipboard?.writeText(box.value).then(() => say('Share code copied.')).catch(() => {});
+}
+
+async function importList(url) {
+  if (importing) return say('A playlist is already downloading.');
+  importing = true;
+  try {
+    say('Reading playlist…');
+    const {title, songs} = url.startsWith('CRATE1:') ? readCode(url)
+      : await api('/api/playlist?url=' + encodeURIComponent(url));
+    db = await api('/api/edit', {action:'create', name:title});
+    let failed = 0;
+    for (const [i, song] of songs.entries()) {
+      say(`Downloading ${i + 1} of ${songs.length}: ${song.title}`);
+      try {
+        db = await api('/api/library');
+        if (!db.songs[song.id]) await api('/api/download', {id:song.id});
+        db = await api('/api/edit', {action:'add', name:title, id:song.id});
+      } catch (e) { failed++; }
+      render();
+    }
+    say(`Saved playlist "${title}": ${songs.length - failed} songs` + (failed ? `, ${failed} could not be downloaded.` : '.'));
+    if (view === 'lists') { const msg = $('status').textContent; show('lists'); say(msg); }
+  } catch (e) { say(`Import failed: ${e.message}`); }
+  importing = false;
+}
+
+function mix(current) {
+  queue = [...source];
+  if (shuffle) {
+    for (let i = queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [queue[i], queue[j]] = [queue[j], queue[i]];
+    }
+    if (current) queue = [current, ...queue.filter(x => x !== current)];
+  }
+  pos = Math.max(0, queue.indexOf(current));
+}
+function start(ids, id) { source = [...ids]; mix(id); load(); }
+function load() {
+  const s = db.songs[queue[pos]];
+  if (!s) return;
+  audio.src = '/music/' + encodeURIComponent(s.file);
+  audio.play();
+  $('now').textContent = s.title;
+  render();
+}
+function step(dir) {
+  if (!queue.length) return;
+  let n = pos + dir;
+  if (n >= queue.length) {
+    if (repeat !== 'all') return;
+    mix(); n = 0;
+  }
+  if (n < 0) n = repeat === 'all' ? queue.length - 1 : 0;
+  pos = n; load();
+}
+
+function songRow(song, ids) {
+  const row = el('div'); row.className = 'row';
+  if (song.id === queue[pos]) row.classList.add('playing');
+  const info = el('div');
+  info.append(el('b', song.title), el('small', `${song.artist}  ${fmt(song.duration || 0)}`));
+  row.append(info);
+  if (!db.songs[song.id]) {
+    const b = el('button', busy.has(song.id) ? 'Downloading…' : 'Download', () => download(song));
+    b.disabled = busy.has(song.id);
+    row.append(b);
+    return row;
+  }
+  row.append(el('button', 'Play', () => start(ids || [song.id], song.id)));
+  if (view === 'lists') {
+    row.append(el('button', 'Remove', () => edit('remove', {name:openList, id:song.id})));
+    return row;
+  }
+  const names = Object.keys(db.playlists);
+  if (names.length) {
+    const sel = el('select');
+    sel.setAttribute('aria-label', 'Add to playlist');
+    sel.add(new Option('Add to…', ''));
+    names.forEach(n => sel.add(new Option(n, n)));
+    sel.onchange = () => edit('add', {name:sel.value, id:song.id});
+    row.append(sel);
+  }
+  if (view === 'library') row.append(el('button', 'Delete', () => {
+    if (confirm(`Delete "${song.title}" from your computer?`)) edit('delete_song', {id:song.id});
+  }));
+  return row;
+}
+
+function render() {
+  [['tSearch','search'],['tLib','library'],['tLists','lists']].forEach(([i,v]) => $(i).setAttribute('aria-pressed', view === v));
+  const list = $('list'); list.replaceChildren();
+  let songs = results, ids;
+  if (view !== 'search') {
+    ids = view === 'library' ? Object.keys(db.songs) : (db.playlists[openList] || []);
+    songs = ids.map(i => db.songs[i]).filter(Boolean);
+    if (songs.length) list.append(el('button', 'Play all', () =>
+      start(ids, shuffle ? ids[Math.floor(Math.random() * ids.length)] : ids[0])));
+  }
+  songs.forEach(s => list.append(songRow(s, ids)));
+  if (!songs.length) list.append(el('p', view === 'search' ? 'Search for a song or artist to begin.'
+    : view === 'library' ? 'No songs yet. Download some from Browse.'
+    : 'Pick or create a playlist, then add songs from your Library.'));
+}
+
+function show(v) {
+  view = v; say('');
+  const tools = $('tools'); tools.replaceChildren();
+  if (v === 'search' || v === 'lists') {
+    const form = el('form'), input = el('input');
+    input.placeholder = v === 'search' ? 'Song, artist, playlist link or share code' : 'New playlist name';
+    input.setAttribute('aria-label', input.placeholder);
+    input.required = true;
+    form.append(input, el('button', v === 'search' ? 'Search' : 'Create playlist'));
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const value = input.value.trim();
+      if (!value) return;
+      if (v === 'lists') { openList = value; await edit('create', {name:value}); return show('lists'); }
+      if (value.startsWith('CRATE1:') || value.includes('list=')) { input.value = ''; return importList(value); }
+      say('Searching…');
+      try { results = await api('/api/search?q=' + encodeURIComponent(value)); say(''); render(); }
+      catch (err) { say(`Search failed: ${err.message}`); }
+    };
+    tools.append(form);
+  }
+  if (v === 'lists') {
+    const bar = el('div'); bar.className = 'row';
+    Object.keys(db.playlists).forEach(n => {
+      const b = el('button', n, () => { openList = n; show('lists'); });
+      b.setAttribute('aria-pressed', n === openList);
+      bar.append(b);
+    });
+    if (db.playlists[openList]?.length) bar.append(el('button', 'Share playlist', share));
+    if (db.playlists[openList]) bar.append(el('button', 'Delete playlist', async () => {
+      if (!confirm(`Delete playlist "${openList}"?`)) return;
+      await edit('delete_list', {name:openList}); show('lists');
+    }));
+    tools.append(bar);
+  }
+  render();
+}
+
+$('tSearch').onclick = () => show('search');
+$('tLib').onclick = () => show('library');
+$('tLists').onclick = () => show('lists');
+$('play').onclick = () => {
+  if (!audio.src) return start(Object.keys(db.songs), Object.keys(db.songs)[0]);
+  audio.paused ? audio.play() : audio.pause();
+};
+$('next').onclick = () => step(1);
+$('prev').onclick = () => audio.currentTime > 3 ? audio.currentTime = 0 : step(-1);
+$('shuffle').onclick = () => {
+  shuffle = !shuffle;
+  $('shuffle').setAttribute('aria-pressed', shuffle);
+  mix(queue[pos]);
+};
+$('repeat').onclick = () => {
+  repeat = {off:'all', all:'one', one:'off'}[repeat];
+  $('repeat').textContent = 'Repeat: ' + repeat;
+  $('repeat').setAttribute('aria-pressed', repeat !== 'off');
+};
+const tell = () => window.Android && Android.state($('now').textContent, !audio.paused);
+audio.onplay = () => { $('play').textContent = 'Pause'; tell(); };
+audio.onpause = () => { $('play').textContent = 'Play'; tell(); };
+audio.onended = () => repeat === 'one' ? (audio.currentTime = 0, audio.play()) : step(1);
+audio.ontimeupdate = () => {
+  $('time').textContent = `${fmt(audio.currentTime)} / ${fmt(audio.duration || 0)}`;
+  $('seek').value = audio.duration ? audio.currentTime / audio.duration * 100 : 0;
+};
+$('seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 100 * audio.duration; };
+
+$('volume').oninput = e => audio.volume = e.target.value / 100;
+
+api('/api/library').then(d => { db = d; show('search'); }).catch(e => say(e.message));
+</script>
+</html>
