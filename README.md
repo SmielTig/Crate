@@ -10,6 +10,7 @@ A simple music player for Windows, Mac, Linux and Android. It searches YouTube, 
 - Share a playlist with a code
 - Suggest songs for a playlist
 - Keep playing in the background on Android, with lock screen controls
+- Doesn't save music between android versions.
 
 ## How it works
 A small Python server runs inside the app, only on your device. The screen you see is a web page talking to that server. The server asks yt-dlp to search and download, and keeps track of your library and playlists.
@@ -73,8 +74,6 @@ The script installs Python, GTK, WebKit and GStreamer packages with apt, and the
 
 ## Where songs are saved
 On Windows, Mac and Linux, in `Music/Crate` in your home folder. On Android, inside the app, so uninstalling deletes them.
-
-Only download music you have the right to save.
 
 ## Credits
 This app was coded by Claude Sonnet 5.6, an AI model made by Anthropic.
