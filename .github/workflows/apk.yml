@@ -3,6 +3,10 @@ on: [push, workflow_dispatch]
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,6 +31,19 @@ jobs:
           pip install "yt-dlp[default]"
           pip freeze | grep -iE "^yt[-_]dlp" > android/requirements.txt
           echo flask >> android/requirements.txt
+      - name: Add the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "Add the KEYSTORE_B64 and KEYSTORE_PASS secrets first"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > android/app/crate.keystore
       - run: gradle -p android assembleDebug
+      - name: Publish the download
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Crate.apk
+          gh release create "build-${{ github.run_number }}-${{ github.run_attempt }}" Crate.apk --title "Crate build ${{ github.run_number }}" --notes "Android app" --target "$GITHUB_SHA" --latest
       - uses: actions/upload-artifact@v4
         with: { name: Crate-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }

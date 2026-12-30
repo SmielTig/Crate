@@ -24,6 +24,9 @@ You need internet to search, download and sync. Downloaded songs play offline.
 | `build.bat` | Builds the Windows app |
 | `.github/workflows/apk.yml` | Builds the Android APK |
 
+## Download for Android
+[Download Crate.apk](https://github.com/SmielTig/Crate/releases/latest/download/Crate.apk), open it on your phone and allow the install.
+
 ## Dependencies
 ### Windows
 Install yourself:
@@ -62,7 +65,7 @@ The script installs Flask, yt-dlp, pywebview, PyInstaller and Pillow, and Deno t
 The script installs Python, GTK, WebKit and GStreamer packages with apt, and the Python packages in `requirements.txt`.
 
 ## Build for Android
-1. Push this folder to a private GitHub repository.
+1. Push this folder to GitHub and add the `KEYSTORE_B64` and `KEYSTORE_PASS` repository secrets (your own signing key).
 2. Open **Actions** and wait for **Build APK** to finish.
 3. Download **Crate-apk**, unzip it and install `app-debug.apk`.
 

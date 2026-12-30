@@ -1,0 +1,9 @@
+*.keystore
+crate-secrets.txt
+.venv*/
+build/
+dist/
+*.spec
+__pycache__/
+music/
+library.json

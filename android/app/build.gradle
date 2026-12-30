@@ -13,9 +13,9 @@ android {
     signingConfigs {
         debug {
             storeFile file('crate.keystore')
-            storePassword 'android'
+            storePassword System.getenv('KEYSTORE_PASS')
             keyAlias 'crate'
-            keyPassword 'android'
+            keyPassword System.getenv('KEYSTORE_PASS')
         }
     }
     packaging { jniLibs { useLegacyPackaging true } }

@@ -17,6 +17,18 @@ public class MainActivity extends Activity {
 
     public class Bridge {
         @android.webkit.JavascriptInterface
+        public void busy(boolean busy) {
+            android.content.Intent i = new android.content.Intent(MainActivity.this, DownloadService.class)
+                .putExtra("busy", busy);
+            try {
+                if (busy && android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                else startService(i);
+            } catch (RuntimeException e) {
+                android.util.Log.w("Crate", "Could not change the download service", e);
+            }
+        }
+
+        @android.webkit.JavascriptInterface
         public void state(String title, boolean playing) {
             android.content.Intent i = new android.content.Intent(MainActivity.this, PlayerService.class)
                 .putExtra("title", title).putExtra("playing", playing);
@@ -31,6 +43,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         stopService(new android.content.Intent(this, PlayerService.class));
+        stopService(new android.content.Intent(this, DownloadService.class));
         if (page != null) page.destroy();
         page = null;
         super.onDestroy();

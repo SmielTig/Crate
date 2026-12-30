@@ -70,17 +70,23 @@ function el(tag, text, onclick) {
   if (onclick) e.onclick = onclick;
   return e;
 }
-let active = 0;
+let active = 0, holds = 0;
+// Tells Android to stay awake from the first download until the last one ends
+function hold(on) {
+  const was = holds;
+  holds += on ? 1 : -1;
+  if (window.Android && !was !== !holds) Android.busy(holds > 0);
+}
 async function api(url, body) {
   if (url !== '/api/download') return send(url, body);
-  active++;
+  active++; hold(true);
   const show = n => { $('bar').value = n; $('pct').textContent = `Downloading ${n}%`; };
   show(0); $('dl').hidden = false;
   const timer = setInterval(async () => {
     try { show((await send('/api/progress?id=' + body.id)).percent); } catch {}
   }, 500);
   try { return await send(url, body); }
-  finally { clearInterval(timer); if (!--active) $('dl').hidden = true; }
+  finally { clearInterval(timer); hold(false); if (!--active) $('dl').hidden = true; }
 }
 async function send(url, body) {
   const r = await fetch(url, body && {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
@@ -128,7 +134,7 @@ function share() {
 
 async function importList(url, keepName) {
   if (importing) return say('A playlist is already downloading.');
-  importing = true;
+  importing = true; hold(true);
   try {
     say(keepName ? `Checking "${keepName}"…` : 'Reading playlist…');
     const found = url.startsWith('CRATE1:') ? readCode(url)
@@ -162,7 +168,7 @@ async function importList(url, keepName) {
     if (view === 'lists') show('lists'); else render();
     say(`"${name}" is up to date` + (failed ? `, but ${failed} could not be downloaded.` : '.'));
   } catch (e) { say(`Playlist update failed: ${e.message}`); }
-  importing = false;
+  importing = false; hold(false);
 }
 async function syncAll() {
   if (importing) return;
