@@ -1,83 +1,57 @@
 # Crate
 
-A simple music player for Windows, Mac, Linux and Android. It searches YouTube, saves songs to your device with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and plays them.
+A music player for Windows, Mac, Linux and Android. It searches YouTube, saves songs to your device with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and plays them.
 
-## What it does
-- Search for songs and download them
-- Play, with shuffle, repeat and volume controls
-- Make your own playlists
+## Features
+- Search and download songs, with a progress bar
+- Play, pause, skip, shuffle and repeat
+- Playlists: create, play, delete and search them, and rename songs
 - Import a YouTube playlist and keep it in sync
-- Share a playlist with a code
-- Suggest songs for a playlist
-- Keep playing in the background on Android, with lock screen controls
+- Share playlists with a code
+- Recommended songs for each playlist
+- Color themes, or make your own
+- Listening stats shown as a bar race
+- On Android: background playback, lock screen controls and screen-off downloads
+- Android if you delete the app and reinstall it at a later time the music is gone. Just download it and update it normally
+- ALL music is stored locally
+- Most songs are .5kb-9mb depending on how long the song is
+
+## Download
+
+**Android:** [Download Crate.apk](https://github.com/SmielTig/Crate/releases/latest/download/Crate.apk), open it on your phone and allow the install. You need Android 7 or later on a 64-bit ARM phone.
+
+**Windows:** install [Python 3.12](https://python.org) (tick "Add python.exe to PATH"), download this project, double-click `build.bat`, then run `dist\Crate.exe`.
+
+**Mac:** install Python 3.12, plus Homebrew or Deno. Download `install-mac.sh` and run `bash install-mac.sh`.
+
+**Linux (Ubuntu or Debian):** download `install-linux.sh` and run `bash install-linux.sh`. Install [Deno](https://deno.com) if asked.
+
+## How to use it
+- **Browse:** search and download. You can also paste a YouTube playlist link or a share code.
+- **Library:** play, rename and add songs to playlists. Press and hold **Delete** to remove one.
+- **Playlists:** open one to see its songs, sync it, share it or get recommendations.
+- **Gear icon:** volume, colors and listening time.
 
 ## How it works
-A small Python server runs inside the app, only on your device. The screen you see is a web page talking to that server. The server asks yt-dlp to search and download, and keeps track of your library and playlists.
-
-You need internet to search, download and sync. Downloaded songs play offline.
+A small Python server runs inside the app, only on your device. The interface is a web page that talks to it. Searching, downloading and syncing need internet. Downloaded songs play offline.
 
 | File | What it is |
 | --- | --- |
-| `app.py` | Server, downloads and playlists |
-| `static/index.html` | The interface |
+| `app.py` | Server, downloads, playlists and stats |
+| `static/index.html` | Interface |
 | `android.py`, `android/` | Android version |
-| `build.bat` | Builds the Windows app |
-| `.github/workflows/apk.yml` | Builds the Android APK |
-
-## Download for Android
-[Download Crate.apk](https://github.com/SmielTig/Crate/releases/latest/download/Crate.apk), open it on your phone and allow the install.
+| `build.bat`, `build-mac.sh`, `build-linux.sh` | Desktop builds |
+| `.github/workflows/apk.yml` | Android build and release |
 
 ## Dependencies
-### Windows
-Install yourself:
-- [Python 3.12](https://python.org)
-- Microsoft Edge WebView2 Runtime (already on most Windows 10 and 11 PCs)
+- **Desktop:** Python 3.12, Flask, pywebview, yt-dlp with yt-dlp-ejs, and Deno. PyInstaller builds the Windows and Mac apps. Windows also needs the WebView2 Runtime, and Linux needs GTK, WebKit and GStreamer.
+- **Android (fetched by GitHub):** Java 17, Gradle 8.9, Android Gradle plugin 8.7.3, Chaquopy 16.1.0 and QuickJS-NG 0.12.0. (Honestly just download it and hope it works)
 
-Installed by `build.bat`:
-- Flask, pywebview, PyInstaller and `yt-dlp[default]` (includes yt-dlp-ejs), listed in `requirements.txt`
-- [Deno](https://deno.com), through winget, which yt-dlp needs for YouTube. If you copy `Crate.exe` to another PC, install Deno there too.
-
-### Android
-Nothing to install on your PC. The GitHub workflow fetches:
-- Python 3.12, Java 17, Gradle 8.9, Android Gradle plugin 8.7.3 and the Android NDK
-- Chaquopy 16.1.0, Flask, yt-dlp and yt-dlp-ejs
-- QuickJS-NG 0.12.0, the JavaScript engine yt-dlp uses on Android
-
-The phone needs Android 7 or later and a 64-bit ARM processor.
-
-## Build for Windows
-1. Install Python 3.12 and tick "Add python.exe to PATH".
-2. Double-click `build.bat`.
-3. Run `dist\Crate.exe`.
-
-## Build for Mac
-1. Install Python 3.12, plus Homebrew or Deno.
-2. In Terminal, go to this folder and run `bash build-mac.sh`.
-3. Drag `dist/Crate.app` into Applications.
-
-The script installs Flask, yt-dlp, pywebview, PyInstaller and Pillow, and Deno through Homebrew if it is missing.
-
-## Install on Linux (Ubuntu or Debian)
-1. In a terminal, go to this folder and run `bash build-linux.sh`.
-2. Install [Deno](https://deno.com) if the script asks.
-3. Open **Crate** from your app menu. Keep this folder where it is.
-
-The script installs Python, GTK, WebKit and GStreamer packages with apt, and the Python packages in `requirements.txt`.
-
-## Build for Android
-1. Push this folder to GitHub and add the `KEYSTORE_B64` and `KEYSTORE_PASS` repository secrets (your own signing key).
-2. Open **Actions** and wait for **Build APK** to finish.
-3. Download **Crate-apk**, unzip it and install `app-debug.apk`.
-
-## Using it
-- **Browse:** search, then press Download. You can also paste a YouTube playlist link or share code here.
-- **Library:** play songs or add them to a playlist.
-- **Playlists:** create, play, sync, share and get recommendations.
+## Building your own APK
+Push the project to GitHub and add your own signing key as the repository secrets `KEYSTORE_B64` and `KEYSTORE_PASS` (key alias `crate`). The **Build APK** action then publishes `Crate.apk` under **Releases**. Never commit the key.
 
 ## Where songs are saved
-On Windows, Mac and Linux, in `Music/Crate` in your home folder. On Android, inside the app, so uninstalling deletes them.
-
-Only download music you have the right to save.
+On desktop, in `Music/Crate` in your home folder. On Android, inside the app, so uninstalling deletes them.
 
 ## Credits
 This app was coded by Claude Sonnet 5.6, an AI model made by Anthropic.
