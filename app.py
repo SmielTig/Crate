@@ -1,5 +1,5 @@
-"""Crate music app for Windows."""
-import json, os, re, sys, threading
+"""Crate music app."""
+import json, os, random, re, sys, threading
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from werkzeug.serving import make_server
@@ -12,11 +12,16 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w")
 
+# Apps opened from Finder or a menu get a short PATH, so add where Deno usually is
+os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", ""), "/opt/homebrew/bin",
+                                      "/usr/local/bin", str(Path.home() / ".deno" / "bin")])
+
 DATA = Path.home() / "Music" / "Crate"
 MUSIC = DATA / "music"
 MUSIC.mkdir(parents=True, exist_ok=True)
 DB = DATA / "library.json"
 lock = threading.Lock()
+progress = {}  # video id -> percent downloaded
 app = Flask(__name__, static_folder="static")
 
 
@@ -83,9 +88,32 @@ def playlist():
             found = ydl.extract_info(f"https://www.youtube.com/playlist?list={list_id}", download=False)
     except Exception as e:
         return jsonify(error=str(e)), 502
-    return jsonify(title=(found.get("title") or "Imported playlist").strip(),
+    return jsonify(list=list_id, title=(found.get("title") or "Imported playlist").strip(),
                    songs=[{"id": e["id"], "title": e.get("title") or e["id"]}
                           for e in found.get("entries", []) if e])
+
+
+@app.get("/api/recommend")
+def recommend():
+    ids = [i for i in request.args.get("ids", "").split(",") if re.fullmatch(r"[\w-]{11}", i)]
+    have, found, score = set(ids), {}, {}
+    for seed in random.sample(ids, min(3, len(ids))):
+        try:
+            with YoutubeDL({"quiet": True, "extract_flat": True, "playlistend": 25}) as ydl:
+                mix = ydl.extract_info(f"https://www.youtube.com/watch?v={seed}&list=RD{seed}", download=False)
+            for e in mix.get("entries", []):
+                # Skip songs already in the playlist and hour-long compilations
+                if e and e["id"] not in have and (e.get("duration") or 0) < 900:
+                    score[e["id"]] = score.get(e["id"], 0) + 1
+                    found[e["id"]] = {"id": e["id"], "title": e.get("title") or "Untitled",
+                                      "artist": e.get("channel") or e.get("uploader") or "",
+                                      "duration": e.get("duration") or 0}
+        except Exception:
+            continue
+    if not found:
+        return jsonify(error="No recommendations found. Try again later."), 502
+    best = sorted(found, key=lambda i: (-score[i], random.random()))[:15]
+    return jsonify([found[i] for i in best])
 
 
 @app.get("/api/library")
@@ -104,6 +132,13 @@ def download():
         **({"js_runtimes": {"quickjs": {"path": os.environ["QJS"]}}} if "QJS" in os.environ else {}),
         "quiet": True,
     }
+    def hook(d):
+        total = d.get("total_bytes") or d.get("total_bytes_estimate")
+        if total:
+            progress[vid] = min(100, int(d.get("downloaded_bytes", 0) * 100 / total))
+
+    opts["progress_hooks"] = [hook]
+    progress[vid] = 0
     try:
         with YoutubeDL(opts) as ydl:
             info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}")
@@ -119,6 +154,11 @@ def download():
         }
         save(db)
     return jsonify(ok=True)
+
+
+@app.get("/api/progress")
+def get_progress():
+    return jsonify(percent=progress.get(request.args.get("id"), 0))
 
 
 @app.get("/music/<name>")
@@ -137,11 +177,25 @@ def edit():
             lists.setdefault(name, [])
         elif action == "delete_list":
             lists.pop(name, None)
+            db.get("sources", {}).pop(name, None)
         elif action == "add" and name in lists and vid in db["songs"]:
             if vid not in lists[name]:
                 lists[name].append(vid)
         elif action == "remove" and name in lists and vid in lists[name]:
             lists[name].remove(vid)
+        elif action == "sync" and name in lists and d.get("ids"):
+            sources = db.setdefault("sources", {})
+            src = sources.get(name, {"ids": [], "owned": []})
+            owned = set(src["owned"]) | set(d.get("owned", []))
+            for old in set(src["ids"]) - set(d["ids"]):
+                if old in lists[name]:
+                    lists[name].remove(old)
+                # Only delete files that syncing downloaded and nothing else uses
+                if old in owned and old in db["songs"] and not any(old in x for x in lists.values()):
+                    (MUSIC / db["songs"][old]["file"]).unlink(missing_ok=True)
+                    del db["songs"][old]
+            sources[name] = {"list": d.get("list"), "ids": d["ids"],
+                             "owned": list(owned & set(d["ids"]))}
         elif action == "delete_song" and vid in db["songs"]:
             song = db["songs"].pop(vid)
             (MUSIC / song["file"]).unlink(missing_ok=True)
