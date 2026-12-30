@@ -55,9 +55,46 @@ nav button svg{width:20px;height:20px}
 input[type=range]{padding:0;border:0;background:transparent;accent-color:var(--hot)}
 #extra label{display:flex;align-items:center;gap:8px;flex:1}
 #volume{flex:1;width:auto;min-width:0}
+nav{position:relative;gap:0}
+nav::before{content:"";position:absolute;top:2px;bottom:0;left:0;width:calc(100% / 3);border-radius:999px;background:var(--hot);transform:translateX(calc(var(--i,0) * 100%));transition:transform .3s cubic-bezier(.3,1.3,.5,1)}
+nav button{position:relative;background:none}
+nav button[aria-pressed=true]{background:none}
+#shuffle,#repeat,.hold{position:relative;overflow:hidden;isolation:isolate}
+#shuffle::before,#repeat::before,.hold::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--hot);transform:scaleX(0);transform-origin:left;transition:transform .25s}
+#extra #shuffle[aria-pressed=true],#extra #repeat[aria-pressed=true]{background:transparent}
+#shuffle[aria-pressed=true]::before,#repeat[aria-pressed=true]::before{transform:scaleX(1)}
+.hold{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.hold.holding::before{transform:scaleX(1);opacity:.55;transition:transform .9s linear}
+.art{position:relative;width:52px;height:52px;flex:none;border-radius:8px;overflow:hidden;background:var(--line);display:grid;place-items:center}
+.art svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.skeleton .lines{flex:1}
+.skeleton i{display:block;height:12px;margin:8px 0;border-radius:6px;background:var(--line);width:70%}
+.skeleton i+i{width:40%}
+.skeleton{animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.45}}
+.arrive{animation:arrive .35s ease-out}
+@keyframes arrive{from{opacity:0;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important}nav::before,#shuffle::before,#repeat::before{transition:none}}
+main{position:relative}
+#colors{position:absolute;top:14px;right:14px;border:0;padding:8px}
+#colors svg{width:28px;height:28px;margin:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+h2{padding-right:48px}
+#themes{margin-bottom:12px}
+.mine{display:block;margin-bottom:12px}
+#hue{display:block;width:100%;height:18px;border-radius:9px;-webkit-appearance:none;appearance:none;background:linear-gradient(90deg,red,yellow,lime,cyan,blue,magenta,red)}
+#hue::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid #222}
 </style>
 <main>
   <h1>Crate</h1>
+  <button id="colors" aria-label="Colors" title="Colors">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18c2 0 2-1.500 1.500-2.500S14 16 16 16h2a3 3 0 003-3c0-6-4-10-9-10zM7.500 11h.01M10 7h.01M15 7h.01"/></svg>
+  </button>
+  <dialog id="picker">
+    <div id="themes" class="row"></div>
+    <label class="mine">Make your own <input id="hue" type="range" min="0" max="359" value="220"></label>
+    <form method="dialog"><button>Done</button></form>
+  </dialog>
   <div id="tools"></div>
   <p id="status" role="status"></p>
   <div id="list"></div>
@@ -125,6 +162,45 @@ function control(id, icon, label, extra = '') {
   b.innerHTML = svg(icon) + extra;
   b.title = label;
   b.setAttribute('aria-label', label);
+}
+
+// name: [background, text, lines, player, highlight, light or dark]
+const THEMES = {
+  Default: null,
+  Midnight: ['#000000','#f2f2f2','#2a2a2a','#161616','#7dd3fc','dark'],
+  Forest: ['#0e1a14','#e6f4ea','#26402f','#1e5b3a','#f4d35e','dark'],
+  Sunset: ['#1d1018','#ffeee6','#4a2838','#8c2f4b','#ff9f68','dark'],
+  Grape: ['#160f24','#efe8ff','#362655','#4f2d91','#f5a9d0','dark'],
+  Light: ['#fafafa','#1a1a1a','#d8d8d8','#333a45','#ffb627','light'],
+  Ocean: ['#061a2b','#e3f4ff','#17405c','#0b5c8c','#5eead4','dark'],
+  Cherry: ['#1c070c','#ffe8ec','#4d1823','#a3122f','#ffc2d1','dark'],
+  Neon: ['#0a0014','#f6f0ff','#3a1363','#3b0a75','#39ff88','dark'],
+  Coffee: ['#1a120d','#f5e9dc','#46332a','#6f4e37','#e0b07a','dark'],
+  Gold: ['#111008','#fbf4d8','#3d3819','#5c4a00','#ffd33d','dark'],
+  Mint: ['#effaf5','#10302a','#bfe3d4','#0f6e56','#7ee8c3','light'],
+  Lavender: ['#f5f1ff','#241a45','#d5c8f5','#5b45a8','#ffd166','light'],
+  Peach: ['#fff4ee','#3d1f14','#f3cdbb','#b4502f','#ffc48a','light'],
+  Sky: ['#eef8ff','#0d2b45','#c2e0f5','#1769aa','#ffd54a','light']
+};
+const fromHue = h => [`hsl(${h} 40% 9%)`, `hsl(${h} 40% 95%)`, `hsl(${h} 30% 24%)`,
+  `hsl(${h} 65% 30%)`, `hsl(${(h + 150) % 360} 90% 70%)`, 'dark'];
+function paint(t) {
+  const root = document.documentElement.style;
+  ['--bg','--fg','--line','--deck','--hot','color-scheme'].forEach((name, i) =>
+    t ? root.setProperty(name, t[i]) : root.removeProperty(name));
+}
+function applyTheme() {
+  const own = db.theme?.startsWith('hue:') ? Number(db.theme.slice(4)) : null;
+  const t = own === null ? THEMES[db.theme] : fromHue(own);
+  if (own !== null) $('hue').value = own;
+  paint(t);
+  const box = $('themes'); box.replaceChildren();
+  Object.keys(THEMES).forEach(name => {
+    const b = el('button', name, () => edit('theme', {name}));
+    b.setAttribute('aria-pressed', name === (db.theme || 'Default'));
+    if (THEMES[name]) b.style.borderLeft = `14px solid ${THEMES[name][3]}`;
+    box.append(b);
+  });
 }
 
 function el(tag, text, onclick) {
@@ -281,11 +357,12 @@ async function recommend() {
   const name = openList, ids = db.playlists[name] || [];
   tab = 'recs'; recsFor = name; recs = []; show('lists');
   if (!ids.length) return say('Add a few songs first to get recommendations.');
-  say('Finding songs…');
+  say('Finding songs…'); loading = 'recs'; render();
   try {
     const data = await api('/api/recommend?ids=' + ids.join(','));
-    if (recsFor === name) { recs = data; say(''); render(); }
+    if (recsFor === name) { recs = data; say(''); }
   } catch (e) { say(e.message); }
+  if (recsFor === name) { loading = ''; render(); if (tab === 'recs') arrive(); }
 }
 function recRow(song) {
   const row = el('div'); row.className = 'row';
@@ -299,8 +376,47 @@ function recRow(song) {
     await edit('add', {name, id:song.id});
   });
   b.disabled = busy.has(song.id);
-  row.append(info, b);
+  row.append(art(song.id), info, b);
   return row;
+}
+
+function art(id) {
+  const box = el('span'); box.className = 'art'; box.innerHTML = svg('Library');
+  const img = el('img'); img.alt = ''; img.loading = 'lazy';
+  img.onerror = () => img.remove();
+  img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+  box.append(img);
+  return box;
+}
+function holdButton(label, action) {
+  const b = el('button', label); b.classList.add('hold');
+  b.title = 'Press and hold';
+  b.setAttribute('aria-label', label + ' (press and hold)');
+  let timer;
+  const begin = () => {
+    if (timer) return;
+    b.classList.add('holding');
+    timer = setTimeout(() => { cancel(); action(); }, 900);
+  };
+  const cancel = () => { clearTimeout(timer); timer = 0; b.classList.remove('holding'); };
+  b.onpointerdown = e => { if (e.button === 0) begin(); };
+  b.onpointerup = b.onpointerleave = b.onpointercancel = b.onblur = cancel;
+  b.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) begin(); } };
+  b.onkeyup = cancel;
+  b.oncontextmenu = e => e.preventDefault();
+  return b;
+}
+let loading = '';
+function arrive() {
+  const list = $('list');
+  list.classList.remove('arrive'); void list.offsetWidth; list.classList.add('arrive');
+}
+function skeletons() {
+  for (let i = 0; i < 5; i++) {
+    const row = el('div'); row.className = 'row skeleton'; row.setAttribute('aria-hidden', 'true');
+    row.innerHTML = '<span class="art"></span><span class="lines"><i></i><i></i></span>';
+    $('list').append(row);
+  }
 }
 
 function songRow(song, ids) {
@@ -308,7 +424,7 @@ function songRow(song, ids) {
   if (song.id === queue[pos]) row.classList.add('playing');
   const info = el('div');
   info.append(el('b', song.title), el('small', `${song.artist}  ${fmt(song.duration || 0)}`));
-  row.append(info);
+  row.append(art(song.id), info);
   if (!db.songs[song.id]) {
     const b = el('button', busy.has(song.id) ? 'Downloading…' : 'Download', () => download(song));
     b.disabled = busy.has(song.id);
@@ -333,14 +449,14 @@ function songRow(song, ids) {
     sel.onchange = () => edit('add', {name:sel.value, id:song.id});
     row.append(sel);
   }
-  if (view === 'library') row.append(el('button', 'Delete', () => {
-    if (confirm(`Delete "${song.title}" from your computer?`)) edit('delete_song', {id:song.id});
-  }));
+  if (view === 'library') row.append(holdButton('Delete', () => edit('delete_song', {id:song.id})));
   return row;
 }
 
 function render() {
+  applyTheme();
   [['tSearch','search'],['tLib','library'],['tLists','lists']].forEach(([i,v]) => $(i).setAttribute('aria-pressed', view === v));
+  document.querySelector('nav').style.setProperty('--i', ['search','library','lists'].indexOf(view));
   const list = $('list'); list.replaceChildren();
   if (view === 'lists' && !db.playlists[openList]) {
     const names = Object.keys(db.playlists);
@@ -353,9 +469,11 @@ function render() {
     if (!names.length) list.append(el('p', 'No playlists yet. Name one above to create it.'));
     return;
   }
+  if (view === 'search' && loading === 'search') return skeletons();
   let songs = results, ids;
   if (view === 'lists' && tab === 'recs' && db.playlists[openList]) {
-    if (recsFor === openList) recs.forEach(s => list.append(recRow(s)));
+    if (loading === 'recs') skeletons();
+    else if (recsFor === openList) recs.forEach(s => list.append(recRow(s)));
     return;
   }
   if (view !== 'search') {
@@ -389,8 +507,7 @@ function show(v) {
     if (db.sources?.[openList]) bar.append(el('button', 'Sync now', () =>
       importList('https://www.youtube.com/playlist?list=' + db.sources[openList].list, openList)));
     if (db.playlists[openList].length) bar.append(el('button', 'Share playlist', share));
-    bar.append(el('button', 'Delete playlist', async () => {
-      if (!confirm(`Delete playlist "${openList}"?`)) return;
+    bar.append(holdButton('Delete playlist', async () => {
       await edit('delete_list', {name:openList}); openPlaylist('');
     }));
     const tabs = el('div'); tabs.className = 'row';
@@ -412,9 +529,10 @@ function show(v) {
       if (!value) return;
       if (v === 'lists') { await edit('create', {name:value}); return openPlaylist(value); }
       if (value.startsWith('CRATE1:') || value.includes('list=')) { input.value = ''; return importList(value); }
-      say('Searching…');
-      try { results = await api('/api/search?q=' + encodeURIComponent(value)); say(''); render(); }
+      loading = 'search'; say('Searching…'); render();
+      try { results = await api('/api/search?q=' + encodeURIComponent(value)); say(''); }
       catch (err) { say(`Search failed: ${err.message}`); }
+      loading = ''; render(); if (view === 'search') arrive();
     };
     tools.append(form);
   }
@@ -480,6 +598,10 @@ $('expand').onclick = () => {
   $('extra').hidden = !open;
   $('expand').setAttribute('aria-expanded', open);
 };
+
+$('colors').onclick = () => $('picker').showModal();
+$('hue').oninput = e => paint(fromHue(Number(e.target.value)));
+$('hue').onchange = e => edit('theme', {name:'hue:' + e.target.value});
 
 api('/api/library').then(d => { db = d; show('search'); syncAll(); setInterval(syncAll, 30 * 60 * 1000); }).catch(e => say(e.message));
 </script>

@@ -198,6 +198,8 @@ def edit():
                              "owned": list(owned & set(d["ids"]))}
         elif action == "rename_song" and vid in db["songs"] and (d.get("title") or "").strip():
             db["songs"][vid]["title"] = d["title"].strip()[:200]
+        elif action == "theme" and name:
+            db["theme"] = name
         elif action == "delete_song" and vid in db["songs"]:
             song = db["songs"].pop(vid)
             (MUSIC / song["file"]).unlink(missing_ok=True)
