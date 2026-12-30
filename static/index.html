@@ -108,6 +108,26 @@ button:disabled{opacity:.4;cursor:default}
 .bar span{position:relative;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar b{position:relative;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.bar,.bar i{transition:none}}
+.aero body{font-family:'Segoe UI',Frutiger,'Myriad Pro',system-ui,sans-serif;min-height:100vh;background:
+  radial-gradient(circle at 12% 18%,#fff 0 2px,#ffffff55 14px,#ffffff22 38px,#ffffffaa 40px,#fff0 42px),
+  radial-gradient(circle at 88% 42%,#fff 0 2px,#ffffff55 20px,#ffffff22 56px,#ffffffaa 58px,#fff0 60px),
+  radial-gradient(circle at 30% 68%,#ffffff99 0 3px,#ffffff33 22px,#ffffff99 24px,#fff0 26px),
+  linear-gradient(#35a7ee 0,#a5e2ff 40%,#eafbff 60%,#b9ee6b 78%,#4fb52a 100%) fixed}
+.aero :is(button,select){border:1px solid #2b8fc4;border-radius:999px;color:#06324a;background:linear-gradient(#fff 0,#dff5ffee 48%,#a9e0fb 50%,#d4f2ff 100%);box-shadow:inset 0 1px 1px #fff,0 2px 5px #0b4f7a40}
+.aero :is(input,.row,#picker,#renamer,.cards div){border-color:#ffffffcc}
+.aero main .row,.aero .cards div{background:#ffffff99;border:1px solid #fff;border-radius:16px;padding:10px;margin:8px 0;box-shadow:0 4px 12px #0b4f7a26;backdrop-filter:blur(8px)}
+.aero main nav,.aero #picker .row{background:none;border:0;box-shadow:none;padding:0}
+.aero dialog{background:#eafaffee;border-radius:18px;box-shadow:0 10px 40px #06324a66}
+.aero input:not([type=range]){background:#ffffffdd;border:1px solid #2b8fc4;border-radius:999px}
+.aero footer{background:linear-gradient(#6fd0ffee 0,#2aa3e8ee 45%,#0a78c2f2 50%,#1592d8f2 100%);border-top:1px solid #fff;box-shadow:0 -4px 16px #0b4f7a55;text-shadow:0 1px 2px #00304f}
+.aero footer button{color:#06324a;text-shadow:none}
+.aero nav button{background:none;border:0;box-shadow:none;color:#fff;text-shadow:0 1px 2px #00304f}
+.aero nav button[aria-pressed=true]{color:#123d00;text-shadow:none}
+.aero nav::before{background:linear-gradient(#f4ffd9,#b6f04c 48%,#8fd61f 50%,#c5f56a);box-shadow:inset 0 1px 1px #fff}
+.aero button[aria-pressed=true]:not(nav button){background:linear-gradient(#efffc9,#a8ea3a 50%,#c5f56a);color:#123d00}
+.aero .art{box-shadow:0 2px 6px #0b4f7a55;border:1px solid #fff}
+.aero h1{color:#fff;text-shadow:0 2px 6px #04578a}
+.aero #colors{background:linear-gradient(#fff,#a9e0fb)}
 </style>
 <main>
   <h1>Crate</h1>
@@ -116,7 +136,7 @@ button:disabled{opacity:.4;cursor:default}
   </button>
   <dialog id="picker">
     <h2>Settings</h2>
-    <small>Version 24</small>
+    <small>Version 25</small>
     <label class="mine">Volume <input id="volume" type="range" min="0" max="100" value="100"></label>
     <h3>Colors</h3>
     <div id="themes" class="row"></div>
@@ -159,7 +179,7 @@ button:disabled{opacity:.4;cursor:default}
 function report(text) {
   const box = document.getElementById('errors');
   box.hidden = false;
-  box.textContent += 'v24: ' + text + '\n';
+  box.textContent += 'v25: ' + text + '\n';
   box.onclick = () => { box.hidden = true; box.textContent = ''; };
 }
 window.addEventListener('error', e => report(`${e.message} (line ${e.lineno})`));
@@ -205,6 +225,7 @@ function control(id, icon, label, extra = '') {
 
 // name: [background, text, lines, player, highlight, light or dark]
 const THEMES = {
+  'Frutiger Aero': ['#bfeaff','#06324a','#7fc4e8','#0a78c2','#9be62d','light'],
   Default: null,
   Midnight: ['#000000','#f2f2f2','#2a2a2a','#161616','#7dd3fc','dark'],
   Forest: ['#0e1a14','#e6f4ea','#26402f','#1e5b3a','#f4d35e','dark'],
@@ -224,6 +245,7 @@ const THEMES = {
 const fromHue = h => [`hsl(${h} 40% 9%)`, `hsl(${h} 40% 95%)`, `hsl(${h} 30% 24%)`,
   `hsl(${h} 65% 30%)`, `hsl(${(h + 150) % 360} 90% 70%)`, 'dark'];
 function paint(t) {
+  document.documentElement.classList.toggle('aero', t === THEMES['Frutiger Aero']);
   const root = document.documentElement.style;
   ['--bg','--fg','--line','--deck','--hot','color-scheme'].forEach((name, i) =>
     t ? root.setProperty(name, t[i]) : root.removeProperty(name));
