@@ -56,6 +56,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0)
+            requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
         if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
         if (port == 0) port = Python.getInstance().getModule("android")
             .callAttr("start", getApplicationInfo().nativeLibraryDir + "/libqjs.so").toInt();

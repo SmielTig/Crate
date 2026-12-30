@@ -200,6 +200,11 @@ def edit():
             db["songs"][vid]["title"] = d["title"].strip()[:200]
         elif action == "theme" and name:
             db["theme"] = name
+        elif action == "listen" and vid in db["songs"]:
+            song = db["songs"][vid]
+            stat = db.setdefault("stats", {}).setdefault(vid, {"seconds": 0})
+            stat.update(title=song["title"], artist=song["artist"])
+            stat["seconds"] += min(max(float(d.get("seconds") or 0), 0), 60)
         elif action == "delete_song" and vid in db["songs"]:
             song = db["songs"].pop(vid)
             (MUSIC / song["file"]).unlink(missing_ok=True)

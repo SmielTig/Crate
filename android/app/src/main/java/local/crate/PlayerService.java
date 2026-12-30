@@ -23,8 +23,14 @@ public class PlayerService extends Service {
             @Override public void onSkipToPrevious() { MainActivity.js("$('prev').click()"); }
         });
         session.setActive(true);
-        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager.class).createNotificationChannel(
-            new NotificationChannel("play", "Playback", NotificationManager.IMPORTANCE_LOW));
+        if (Build.VERSION.SDK_INT >= 26) {
+            // Default importance so lock screens don't hide it as "silent", but with no sound
+            NotificationChannel channel = new NotificationChannel("player", "Playback",
+                NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setSound(null, null);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        }
     }
 
     private Notification.Action button(int icon, String name) {
@@ -57,8 +63,8 @@ public class PlayerService extends Service {
                 PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f).build());
 
         Notification.Builder n = Build.VERSION.SDK_INT >= 26
-            ? new Notification.Builder(this, "play") : new Notification.Builder(this);
-        n.setSmallIcon(android.R.drawable.ic_media_play)
+            ? new Notification.Builder(this, "player") : new Notification.Builder(this);
+        n.setOnlyAlertOnce(true).setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(PendingIntent.getActivity(this, 0,
