@@ -4,7 +4,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 from werkzeug.serving import make_server
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, redirect, request, send_from_directory
 from yt_dlp import YoutubeDL
 from yt_dlp.networking import Request
 
@@ -148,25 +148,36 @@ def lyrics():
     vid = valid_id(request.args.get("id"))
     cached = DATA / "lyrics" / f"{vid}.json"
     if cached.exists():
-        return jsonify(json.loads(cached.read_text(encoding="utf-8")))
+        data = json.loads(cached.read_text(encoding="utf-8"))
+        if data["plain"] or data["synced"]:  # an earlier miss is worth another try
+            return jsonify(data)
     song = load()["songs"].get(vid) or abort(404)
-    title, artist = names(song["title"], song.get("artist", ""))
-    length = song.get("duration") or 0
     try:
-        found = []
-        with YoutubeDL({"quiet": True}) as ydl:  # same certificates and proxy as downloads
-            for query in ({"track_name": title, "artist_name": artist}, {"q": f"{artist} {title}"}):
-                req = Request("https://lrclib.net/api/search?" + urlencode(query),
-                              headers={"User-Agent": "Crate (https://github.com/SmielTig/Crate)"})
-                found = [x for x in json.loads(ydl.urlopen(req).read())
-                         if plain_name(x.get("trackName")) == plain_name(title)
-                         and (x.get("syncedLyrics") or x.get("plainLyrics"))]
-                if found:
-                    break
+        return jsonify(find_lyrics(vid, song))
     except Exception as e:
         return jsonify(error=str(e)), 502
+
+
+def find_lyrics(vid, song):
+    """Looks a song's lyrics up and saves the answer, even if there are none."""
+    cached = DATA / "lyrics" / f"{vid}.json"
+    title, artist = names(song["title"], song.get("artist", ""))
+    length = song.get("duration") or 0
+    found = []
+    with YoutubeDL({"quiet": True}) as ydl:  # same certificates and proxy as downloads
+        for query in ({"track_name": title, "artist_name": artist}, {"q": f"{artist} {title}"}):
+            req = Request("https://lrclib.net/api/search?" + urlencode(query),
+                          headers={"User-Agent": "Crate (https://github.com/SmielTig/Crate)"})
+            found = [x for x in json.loads(ydl.urlopen(req).read())
+                     if plain_name(x.get("trackName")) == plain_name(title)
+                     and (x.get("syncedLyrics") or x.get("plainLyrics"))]
+            if found:
+                break
+    cached.parent.mkdir(exist_ok=True)
     if not found:
-        return jsonify(synced="", plain="")
+        data = {"synced": "", "plain": ""}
+        cached.write_text(json.dumps(data), encoding="utf-8")
+        return data
     off = lambda x: abs((x.get("duration") or 0) - length)
     # Prefer the right singer, then timed lyrics, then the closest length
     best = min(found, key=lambda x: (plain_name(artist) not in plain_name(x.get("artistName")),
@@ -175,9 +186,71 @@ def lyrics():
     plain = best.get("plainLyrics") or re.sub(r"\[[\d:.]+\] ?", "", synced)
     # Timing from a different cut of the song would light up the wrong lines
     data = {"synced": synced if off(best) <= 5 else "", "plain": plain}
-    cached.parent.mkdir(exist_ok=True)
     cached.write_text(json.dumps(data), encoding="utf-8")
-    return jsonify(data)
+    return data
+
+
+def save_cover(vid):
+    path = DATA / "covers" / f"{vid}.jpg"
+    if path.exists():
+        return path
+    with YoutubeDL({"quiet": True}) as ydl:
+        for size in ("maxresdefault", "mqdefault"):  # not every video has the large one
+            try:
+                image = ydl.urlopen(f"https://i.ytimg.com/vi/{vid}/{size}.jpg").read()
+                path.parent.mkdir(exist_ok=True)
+                tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
+                tmp.write_bytes(image)
+                tmp.replace(path)
+                return path
+            except Exception:
+                continue
+    return None
+
+
+@app.get("/cover/<vid>")
+def cover(vid):
+    valid_id(vid)
+    path = DATA / "covers" / f"{vid}.jpg"
+    # Only keep covers of downloaded songs, not of every search result
+    if path.exists() or (vid in load()["songs"] and save_cover(vid)):
+        return send_from_directory(path.parent, path.name)
+    return redirect(f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg")
+
+
+def keep_offline(vid):
+    """Saves whatever a downloaded song still lacks for offline use."""
+    try:
+        song = load()["songs"].get(vid)
+        if song:
+            save_cover(vid)
+            if not (DATA / "lyrics" / f"{vid}.json").exists():
+                find_lyrics(vid, song)
+    except Exception:
+        pass  # offline or the service is down, so try again next time
+
+
+filling = threading.Lock()
+
+
+def fill_missing():
+    if filling.acquire(blocking=False):
+        try:
+            for vid in list(load()["songs"]):
+                keep_offline(vid)
+        finally:
+            filling.release()
+
+
+@app.post("/api/offline")
+def offline():
+    threading.Thread(target=fill_missing, daemon=True).start()
+    return jsonify(ok=True)
+
+
+def forget(vid):
+    for path in (DATA / "covers" / f"{vid}.jpg", DATA / "lyrics" / f"{vid}.json"):
+        path.unlink(missing_ok=True)
 
 
 @app.post("/api/download")
@@ -212,6 +285,7 @@ def download():
             "duration": info.get("duration", 0), "added": time.time(),
         }
         save(db)
+    threading.Thread(target=keep_offline, args=(vid,), daemon=True).start()
     return jsonify(ok=True)
 
 
@@ -253,6 +327,7 @@ def edit():
                 if old in owned and old in db["songs"] and not any(old in x for x in lists.values()):
                     (MUSIC / db["songs"][old]["file"]).unlink(missing_ok=True)
                     del db["songs"][old]
+                    forget(old)
             sources[name] = {"list": d.get("list"), "ids": d["ids"],
                              "owned": list(owned & set(d["ids"]))}
         elif action == "rename_song" and vid in db["songs"] and (d.get("title") or "").strip():
@@ -273,6 +348,7 @@ def edit():
         elif action == "delete_song" and vid in db["songs"]:
             song = db["songs"].pop(vid)
             (MUSIC / song["file"]).unlink(missing_ok=True)
+            forget(vid)
             for ids in lists.values():
                 if vid in ids:
                     ids.remove(vid)

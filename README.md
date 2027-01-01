@@ -58,7 +58,7 @@ The interface (`static/index.html`) runs in a window or Android WebView and talk
 
 On Android, Chaquopy runs the Python code, and two Java services handle background playback and downloads. Desktop builds use pywebview for the window.
 
-Searching, downloading, syncing and thumbnails need internet. Downloaded songs play offline.
+Searching, downloading, syncing and recommendations need internet. Downloaded songs play offline, with their covers and any lyrics found. Crate saves those at download time and fills in missing ones when you are online. The font is built in (see `OFL.txt`).
 
 | File | What it is |
 | --- | --- |

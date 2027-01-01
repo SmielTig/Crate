@@ -8,7 +8,7 @@ import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
 public class MainActivity extends Activity {
-    private static int port;
+    static int port;
     private static WebView page;
 
     static void js(String code) {
@@ -29,9 +29,10 @@ public class MainActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
-        public void state(String title, boolean playing) {
+        public void state(String title, String artist, String id, boolean playing) {
             android.content.Intent i = new android.content.Intent(MainActivity.this, PlayerService.class)
-                .putExtra("title", title).putExtra("playing", playing);
+                .putExtra("title", title).putExtra("artist", artist)
+                .putExtra("id", id).putExtra("playing", playing);
             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i);
             else startService(i);
         }
