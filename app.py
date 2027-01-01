@@ -1,5 +1,5 @@
 """Crate music app."""
-import json, os, random, re, sys, threading
+import json, os, random, re, sys, threading, time
 from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -29,7 +29,13 @@ app = Flask(__name__, static_folder="static")
 
 def load():
     if DB.exists():
-        return json.loads(DB.read_text(encoding="utf-8"))
+        db = json.loads(DB.read_text(encoding="utf-8"))
+        # Songs saved by older versions get their date from the file
+        for song in db["songs"].values():
+            if "added" not in song:
+                f = MUSIC / song["file"]
+                song["added"] = f.stat().st_ctime if f.exists() else 0
+        return db
     return {"songs": {}, "playlists": {}}
 
 
@@ -203,7 +209,7 @@ def download():
         db["songs"][vid] = {
             "id": vid, "file": path.name, "title": info.get("title", vid),
             "artist": info.get("artist") or info.get("channel", ""),
-            "duration": info.get("duration", 0),
+            "duration": info.get("duration", 0), "added": time.time(),
         }
         save(db)
     return jsonify(ok=True)

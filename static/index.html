@@ -159,6 +159,31 @@ button:disabled{opacity:.4;cursor:default}
 .aero #corner{border-radius:16px;background:#eafaffee}
 body.cornered main{padding-bottom:230px}
 @media(max-width:600px){#corner{width:104px}body.cornered main{padding-bottom:180px}}
+.qrow{display:flex;align-items:center;gap:4px}
+#np .qrow .q{flex:1;min-width:0}
+.qrow .grip{border:0;touch-action:none;cursor:grab;padding:12px 10px;user-select:none;-webkit-user-select:none}
+.qrow.dragging{background:var(--line);border-radius:10px}
+.row.song{flex-wrap:nowrap;gap:4px}
+.row .hit{flex:1;min-width:0;display:flex;gap:10px;align-items:center;text-align:left;border:0;padding:0}
+.aero main .row .hit{background:none;box-shadow:none;border-radius:8px}
+.hit .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+.more{flex:none;border:0;min-width:44px;min-height:44px}
+button.more svg{margin:0;stroke-width:3.5}
+.head{display:flex;align-items:center;gap:8px}.head h2{flex:1;min-width:0;padding:0}
+#menu button{display:block;width:100%;text-align:left;margin:4px 0;min-height:44px;overflow-wrap:anywhere}
+#menu h3{margin:0 0 8px;overflow-wrap:anywhere}
+#thumb{align-self:center;display:none}
+#thumb .art{display:grid;width:36px;height:36px}
+@media(max-width:600px){#corner{display:none}#thumb:not([hidden]){display:block}body.cornered main{padding-bottom:20px}}
+@media(max-width:759px){
+.npwrap{gap:8px}
+#npArt{width:min(55vw,28vh)}
+.npside>.row{position:sticky;top:-12px;background:var(--bg);z-index:1}
+#np.reading .npnow{display:grid;grid-template-columns:56px 1fr;column-gap:12px;align-items:center}
+#np.reading #npArt{grid-row:span 2;width:56px;margin:0}
+#np.reading .npnow :is(h2,p){text-align:left;margin:0}
+#np.reading .npnow h2{font-size:1.1rem}
+}
 </style>
 <main>
   <h1>Crate</h1>
@@ -167,7 +192,7 @@ body.cornered main{padding-bottom:230px}
   </button>
   <dialog id="picker">
     <h2>Settings</h2>
-    <small>Version 28</small>
+    <small>Version 30</small>
     <label class="mine">Volume <input id="volume" type="range" min="0" max="100" value="100"></label>
     <h3>Colors</h3>
     <div id="themes" class="row"></div>
@@ -191,7 +216,7 @@ body.cornered main{padding-bottom:230px}
   <button id="npClose" class="back" aria-label="Close now playing"></button>
   <div class="npwrap">
     <div class="npnow"><span id="npArt" class="art"></span><h2 id="npTitle"></h2><p id="npArtist"></p></div>
-    <div>
+    <div class="npside">
       <div class="row"><button id="npQueueTab" aria-pressed="true">Up next</button><button id="npLyricsTab" aria-pressed="false">Lyrics</button></div>
       <div id="npQueue"><h3 id="npFrom"></h3><div id="npNext"></div></div>
       <div id="npLyrics" hidden></div>
@@ -199,9 +224,10 @@ body.cornered main{padding-bottom:230px}
   </div>
 </section>
 <button id="corner" hidden><span id="cornerArt"></span><b id="cornerName"></b><small id="cornerArtist"></small></button>
+<dialog id="menu" aria-label="Options"></dialog>
 <footer>
   <div id="dl" hidden><progress id="bar" max="100" aria-label="Download progress"></progress> <span id="pct"></span></div>
-  <div id="info" role="button" tabindex="0" title="Open now playing"><b id="now">Nothing playing</b><span id="time">0:00</span></div>
+  <div id="info" role="button" tabindex="0" title="Open now playing"><span id="thumb" hidden></span><b id="now">Nothing playing</b><span id="time">0:00</span></div>
   <div id="mini">
     <button id="shuffle" aria-pressed="false">Shuffle</button>
     <button id="prev">Previous</button>
@@ -222,7 +248,7 @@ body.cornered main{padding-bottom:230px}
 function report(text) {
   const box = document.getElementById('errors');
   box.hidden = false;
-  box.textContent += 'v28: ' + text + '\n';
+  box.textContent += 'v30: ' + text + '\n';
   box.onclick = () => { box.hidden = true; box.textContent = ''; };
 }
 window.addEventListener('error', e => report(`${e.message} (line ${e.lineno})`));
@@ -238,6 +264,8 @@ const busy = new Set();
 const fmt = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 
 const ICONS = {
+  'More':'M12 5h.01M12 12h.01M12 19h.01',
+  'Play next':'M3 6h18M3 12h8M3 18h8M15 12v8l6-4z',
   'Back':'M20 12H4M11 5l-7 7 7 7',
   'Rename':'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4',
   'Browse':'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5',
@@ -512,6 +540,7 @@ function holdButton(label, action) {
   return b;
 }
 let loading = '';
+const newest = () => Object.keys(db.songs).sort((a, b) => (db.songs[b].added || 0) - (db.songs[a].added || 0));
 function arrive() {
   const list = $('list');
   list.classList.remove('arrive'); void list.offsetWidth; list.classList.add('arrive');
@@ -524,37 +553,42 @@ function skeletons() {
   }
 }
 
+function openMenu(title, items) {
+  const m = $('menu');
+  const close = el('button', 'Close', () => m.close());
+  m.replaceChildren(el('h3', title), ...items, close);
+  m.showModal();
+}
+const item = (label, action) => el('button', label, () => { $('menu').close(); action(); });
+function more(label, onclick) {
+  const b = el('button', '', onclick); b.className = 'more'; b.innerHTML = svg('More');
+  b.setAttribute('aria-label', label);
+  return b;
+}
+function songMenu(song) {
+  const items = [item('Play next', () => playNext(song)), item('Rename', () => rename(song))];
+  Object.keys(db.playlists).filter(n => !db.playlists[n].includes(song.id))
+    .forEach(n => items.push(item(`Add to ${n}`, () => edit('add', {name:n, id:song.id}))));
+  if (view === 'lists') items.push(item('Remove', () => edit('remove', {name:openList, id:song.id})));
+  if (view === 'library') items.push(holdButton('Delete', () => { $('menu').close(); edit('delete_song', {id:song.id}); }));
+  openMenu(song.title, items);
+}
 function songRow(song, ids) {
-  const row = el('div'); row.className = 'row';
+  const row = el('div'); row.className = 'row song';
   if (song.id === queue[pos]) row.classList.add('playing');
-  const info = el('div');
+  const info = el('span'); info.className = 'txt';
   info.append(el('b', song.title), el('small', `${song.artist}  ${fmt(song.duration || 0)}`));
-  row.append(art(song.id), info);
-  if (!db.songs[song.id]) {
+  const saved = !!db.songs[song.id];
+  const hit = el(saved ? 'button' : 'span', '', saved ? () => start(ids || [song.id], song.id) : null);
+  hit.className = 'hit';
+  hit.append(art(song.id), info);
+  row.append(hit);
+  if (saved) row.append(more('Options for ' + song.title, () => songMenu(song)));
+  else {
     const b = el('button', busy.has(song.id) ? 'Downloading…' : 'Download', () => download(song));
     b.disabled = busy.has(song.id);
     row.append(b);
-    return row;
   }
-  row.append(el('button', 'Play', () => start(ids || [song.id], song.id)));
-  const pencil = el('button', '', () => rename(song));
-  pencil.innerHTML = svg('Rename'); pencil.title = 'Rename';
-  pencil.setAttribute('aria-label', 'Rename ' + song.title);
-  row.append(pencil);
-  if (view === 'lists') {
-    row.append(el('button', 'Remove', () => edit('remove', {name:openList, id:song.id})));
-    return row;
-  }
-  const names = Object.keys(db.playlists);
-  if (names.length) {
-    const sel = el('select');
-    sel.setAttribute('aria-label', 'Add to playlist');
-    sel.add(new Option('Add to…', ''));
-    names.forEach(n => sel.add(new Option(n, n)));
-    sel.onchange = () => edit('add', {name:sel.value, id:song.id});
-    row.append(sel);
-  }
-  if (view === 'library') row.append(holdButton('Delete', () => edit('delete_song', {id:song.id})));
   return row;
 }
 
@@ -580,7 +614,7 @@ function render() {
     return;
   }
   if (view !== 'search') {
-    ids = view === 'library' ? Object.keys(db.songs) : (db.playlists[openList] || []);
+    ids = view === 'library' ? newest() : (db.playlists[openList] || []);
     songs = ids.map(i => db.songs[i]).filter(Boolean);
     if (songs.length) list.append(el('button', 'Play all', () =>
       start(ids, shuffle ? ids[Math.floor(Math.random() * ids.length)] : ids[0])));
@@ -665,6 +699,7 @@ function light() {
 }
 function lyricsTab(on) {
   lyricsOn = on;
+  $('np').classList.toggle('reading', on); $('np').scrollTop = 0;
   $('npQueue').hidden = on; $('npLyrics').hidden = !on;
   $('npQueueTab').setAttribute('aria-pressed', !on);
   $('npLyricsTab').setAttribute('aria-pressed', on);
@@ -676,11 +711,71 @@ function drawCorner() {
   const on = !!s && $('np').hidden;
   $('corner').hidden = !on;
   document.body.classList.toggle('cornered', on);
+  $('thumb').hidden = !s;
   if (!s) return;
-  if (cornerId !== s.id) { cornerId = s.id; $('cornerArt').replaceChildren(art(s.id)); }
+  if (cornerId !== s.id) { cornerId = s.id; $('cornerArt').replaceChildren(art(s.id)); $('thumb').replaceChildren(art(s.id)); }
   $('cornerName').textContent = s.title;
   $('cornerArtist').textContent = s.artist;
   $('corner').setAttribute('aria-label', `Open now playing: ${s.title}`);
+}
+let dragging = false;
+// Keeps a hand-made order when shuffle is switched or repeat starts over
+const keepOrder = () => { if (!shuffle) source = [...queue]; };
+function playNext(song) {
+  if (!db.songs[queue[pos]]) return start([song.id], song.id);
+  if (queue[pos] === song.id) return say(`${song.title} is already playing.`);
+  const old = queue.indexOf(song.id);
+  if (old >= 0) { queue.splice(old, 1); if (old < pos) pos--; }
+  queue.splice(pos + 1, 0, song.id);
+  if (!source.includes(song.id)) source.push(song.id);
+  keepOrder(); drawNP();
+  say(`${song.title} will play next.`);
+}
+function saveOrder() {
+  const ahead = new Set(queue.slice(pos + 1));  // the song may have changed during a drag
+  const order = [...$('npNext').children].map(r => r.dataset.id).filter(id => ahead.has(id));
+  queue = [...queue.slice(0, pos + 1), ...order];
+  keepOrder(); drawNP();
+}
+function grip(row, title) {
+  const g = el('button', ''); g.className = 'grip'; g.innerHTML = svg('Songs');
+  g.setAttribute('aria-label', `Move ${title}. Drag, or use the up and down arrow keys.`);
+  g.onkeydown = e => {
+    const up = e.key === 'ArrowUp';
+    if (!up && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const other = up ? row.previousElementSibling : row.nextElementSibling;
+    if (!other) return;
+    const id = row.dataset.id;
+    up ? other.before(row) : other.after(row);
+    saveOrder();
+    [...$('npNext').children].find(r => r.dataset.id === id)?.querySelector('.grip').focus();
+  };
+  g.onpointerdown = e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    dragging = true; row.classList.add('dragging');
+    const move = m => {
+      touched = Date.now();
+      // Move the neighbours around the held row until it sits under the finger
+      let x;
+      while ((x = row.previousElementSibling) && m.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2) row.after(x);
+      while ((x = row.nextElementSibling) && m.clientY > x.getBoundingClientRect().top + x.offsetHeight / 2) row.before(x);
+      const edge = $('np').getBoundingClientRect();
+      if (m.clientY < edge.top + 50) $('np').scrollTop -= 14;
+      if (m.clientY > edge.bottom - 50) $('np').scrollTop += 14;
+    };
+    const drop = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', drop);
+      removeEventListener('pointercancel', drop);
+      dragging = false; saveOrder();
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', drop);
+    addEventListener('pointercancel', drop);
+  };
+  return g;
 }
 function drawNP() {
   if ($('np').hidden) return;
@@ -689,7 +784,8 @@ function drawNP() {
   $('npTitle').textContent = s ? s.title : 'Nothing playing';
   $('npArtist').textContent = s ? s.artist : '';
   if (artFor !== (s?.id || '')) { artFor = s?.id || ''; bigArt(artFor); }
-  $('npFrom').textContent = from ? `Up next from ${from}` : 'Up next';
+  $('npFrom').textContent = from ? `From ${from}` : '';
+  if (dragging) return;
   const next = $('npNext'); next.replaceChildren();
   queue.forEach((id, i) => {
     const x = db.songs[id];
@@ -698,7 +794,9 @@ function drawNP() {
     const txt = el('span'); txt.className = 'txt';
     txt.append(el('b', x.title), el('small', x.artist));
     b.append(art(id), txt, el('small', fmt(x.duration || 0)));
-    next.append(b);
+    const row = el('div'); row.className = 'qrow'; row.dataset.id = id;
+    row.append(b, grip(row, x.title));
+    next.append(row);
   });
   if (!next.children.length) next.append(el('p', repeat === 'all' ? 'The queue starts over after this song.' : 'Nothing else is queued.'));
 }
@@ -709,8 +807,10 @@ function showNP(on) {
   if (on) { lit = -1; drawNP(); light(); $('npClose').focus(); }
 }
 
-function openPlaylist(name) { filter = ''; openList = name; tab = 'songs'; show('lists'); }
+let searching = false;
+function openPlaylist(name) { searching = false; filter = ''; openList = name; tab = 'songs'; show('lists'); }
 function goBack() {
+  if ($('menu').open) { $('menu').close(); return true; }
   if (!$('np').hidden) { showNP(false); return true; }
   if (view !== 'lists' || !openList) return false;
   openPlaylist('');
@@ -726,12 +826,17 @@ function show(v) {
     const back = el('button', '', goBack);
     back.innerHTML = svg('Back'); back.className = 'back';
     back.setAttribute('aria-label', 'Back to playlists');
-    const bar = el('div'); bar.className = 'row';
-    if (db.sources?.[openList]) bar.append(el('button', 'Sync now', () =>
-      importList('https://www.youtube.com/playlist?list=' + db.sources[openList].list, openList)));
-    if (db.playlists[openList].length) bar.append(el('button', 'Share playlist', share));
-    bar.append(holdButton('Delete playlist', async () => {
-      await edit('delete_list', {name:openList}); openPlaylist('');
+    const head = el('div'); head.className = 'head';
+    head.append(el('h2', openList), more('Playlist options', () => {
+      const items = [];
+      if (db.sources?.[openList]) items.push(item('Sync now', () =>
+        importList('https://www.youtube.com/playlist?list=' + db.sources[openList].list, openList)));
+      if (db.playlists[openList].length) items.push(item('Share playlist', share));
+      items.push(item('Search', () => { searching = true; tab = 'songs'; show('lists'); $('tools').querySelector('.find').focus(); }));
+      items.push(holdButton('Delete playlist', async () => {
+        $('menu').close(); await edit('delete_list', {name:openList}); openPlaylist('');
+      }));
+      openMenu(openList, items);
     }));
     const tabs = el('div'); tabs.className = 'row';
     const a = el('button', 'Songs', () => { tab = 'songs'; show('lists'); });
@@ -739,7 +844,7 @@ function show(v) {
     a.setAttribute('aria-pressed', tab === 'songs');
     r.setAttribute('aria-pressed', tab === 'recs');
     tabs.append(a, r);
-    tools.append(back, el('h2', openList), bar, tabs);
+    tools.append(back, head, tabs);
   } else if (v !== 'library') {
     const form = el('form'), input = el('input');
     input.placeholder = v === 'search' ? 'Song, artist, playlist link or share code' : 'New playlist name';
@@ -759,7 +864,7 @@ function show(v) {
     };
     tools.append(form);
   }
-  if (v === 'library' || (inside && tab === 'songs')) {
+  if (v === 'library' || (inside && tab === 'songs' && (searching || filter))) {
     const find = el('input');
     find.type = 'search'; find.className = 'find'; find.value = filter;
     find.placeholder = 'Search your songs';
@@ -788,7 +893,7 @@ $('tSearch').onclick = () => { showNP(false); show('search'); };
 $('tLib').onclick = () => { showNP(false); filter = ''; show('library'); };
 $('tLists').onclick = () => { showNP(false); openList = ''; show('lists'); };
 $('play').onclick = () => {
-  if (!audio.src) return start(Object.keys(db.songs), Object.keys(db.songs)[0]);
+  if (!audio.src) return start(newest(), newest()[0]);
   audio.paused ? audio.play() : audio.pause();
 };
 $('next').onclick = () => step(1);
