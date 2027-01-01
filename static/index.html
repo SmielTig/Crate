@@ -298,6 +298,13 @@ body.np-open footer #mini button[aria-pressed=true]::after{content:"";position:a
 @media(prefers-reduced-motion:no-preference){button:not(.grip):not(.hit):not(.q):not(.line):not(:disabled):active{scale:.9}}
 #np #npMore,html.aero body button.more{border:0}
 html.aero body button.more:not(.round){background:none;box-shadow:none}
+#volPop,body.np-open #volPop,.aero #volPop{right:auto;bottom:auto;width:150px;padding:6px 12px;background:var(--deck);box-shadow:none}
+body.np-open #volPop{background:#130d0c}
+.aero #volPop{background:#1592d8}
+#volume{-webkit-appearance:none;appearance:none;height:28px;margin:0;background:none}
+#volume::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,#fff var(--v,100%),#ffffff66 var(--v,100%))}
+#volume::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5px;border-radius:50%;background:#fff}
+footer #volButton[aria-expanded=true],body.np-open footer #mini #volButton[aria-expanded=true]{background:#ffffff33}
 </style>
 <main>
   <h1>Crate</h1>
@@ -306,7 +313,7 @@ html.aero body button.more:not(.round){background:none;box-shadow:none}
   </button>
   <dialog id="picker">
     <h2>Settings</h2>
-    <small>Version 43</small>
+    <small>Version 45</small>
     <h3>Colors</h3>
     <div id="themes" class="row"></div>
     <label class="mine">Make your own <input id="hue" type="range" min="0" max="359" value="220"></label>
@@ -371,7 +378,7 @@ html.aero body button.more:not(.round){background:none;box-shadow:none}
 function report(text) {
   const box = document.getElementById('errors');
   box.hidden = false;
-  box.textContent += 'v43: ' + text + '\n';
+  box.textContent += 'v45: ' + text + '\n';
   box.onclick = () => { box.hidden = true; box.textContent = ''; };
 }
 window.addEventListener('error', e => report(`${e.message} (line ${e.lineno})`));
@@ -387,6 +394,7 @@ const busy = new Set();
 const fmt = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 
 const ICONS = {
+  'Muted':'M4 9v6h4l5 4V5L8 9zM16 9l5 6M21 9l-5 6',
   'Volume':'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
   'Down':'M6 9l6 6 6-6',
   'More':'M12 5h.01M12 12h.01M12 19h.01',
@@ -806,9 +814,16 @@ async function drawLyrics() {
     b.className = 'line';
     lines.push({at, b}); box.append(b);
   });
-  if (lines.length) return light();
+  if (lines.length) { lines.forEach((x, i) => fadeUp(x.b, Math.min(i, 10) * 60)); return light(); }
   if (!data.plain) return note('No lyrics found for this song. Renaming it to “Artist - Title” may help.');
   box.append(el('small', 'These lyrics have no timing, so they will not light up.'), el('p', data.plain));
+  fadeUp(box);
+}
+// Rises into place while fading in and coming into focus
+function fadeUp(box, delay = 0) {
+  if (still()) return;
+  box.animate([{opacity:0, translate:'0 18px', filter:'blur(8px)', offset:0}],
+    {duration:550, delay, easing:'ease-out', fill:'backwards'});
 }
 function light() {
   if (!lines.length || $('np').hidden || !lyricsOn) return;
@@ -816,6 +831,7 @@ function light() {
   while (now + 1 < lines.length && lines[now + 1].at <= audio.currentTime + .2) now++;
   if (now === lit) return;
   lit = now;
+  if (now >= 0) fadeUp(lines[now].b);
   lines.forEach((x, i) => { x.b.classList.toggle('on', i === now); x.b.classList.toggle('sung', i < now); });
   // Leave the view alone for a few seconds after the person scrolls
   if (now >= 0 && Date.now() - touched > 4000) lines[now].b.scrollIntoView({block:'center', behavior:'smooth'});
@@ -1171,9 +1187,42 @@ document.querySelectorAll('dialog').forEach(d => {
   d.addEventListener('click', e => { if (began && outside(e)) d.close(); began = false; });
 });
 
-const showVolume = on => { $('volPop').hidden = !on; $('volButton').setAttribute('aria-expanded', on); };
-$('volButton').innerHTML = svg('Volume');
-$('volButton').onclick = () => { showVolume($('volPop').hidden); if (!$('volPop').hidden) $('volume').focus(); };
+function paintVolume() {
+  $('volume').style.setProperty('--v', (audio.muted ? 0 : $('volume').value) + '%');
+  const quiet = audio.muted || $('volume').value === '0';
+  $('volButton').innerHTML = svg(quiet ? 'Muted' : 'Volume');
+  const label = $('volPop').hidden ? 'Volume' : audio.muted ? 'Unmute' : 'Mute';
+  $('volButton').title = label; $('volButton').setAttribute('aria-label', label);
+}
+function showVolume(on) {
+  const pop = $('volPop'), button = $('volButton');
+  pop.hidden = !on; button.setAttribute('aria-expanded', on);
+  if (on) {  // sit level with the speaker, to its left if there is room
+    const f = pop.parentElement.getBoundingClientRect(), b = button.getBoundingClientRect();
+    const w = pop.offsetWidth, left = b.left - f.left - w - 4;
+    pop.style.left = (left >= 4 ? left : b.right - f.left + 4) + 'px';
+    pop.style.top = b.top - f.top + (b.height - pop.offsetHeight) / 2 + 'px';
+  }
+  paintVolume();
+}
+// First press opens the slider; pressing the speaker again mutes
+$('volButton').onclick = () => {
+  if ($('volPop').hidden) return showVolume(true);
+  audio.muted = !audio.muted; paintVolume();
+};
+// With a mouse, pointing at the speaker is enough to open it
+let leaving;
+[$('volButton'), $('volPop')].forEach(box => {
+  box.addEventListener('pointerenter', e => {
+    if (e.pointerType !== 'mouse') return;
+    clearTimeout(leaving);
+    if ($('volPop').hidden) showVolume(true);
+  });
+  box.addEventListener('pointerleave', e => {
+    if (e.pointerType === 'mouse') leaving = setTimeout(() => showVolume(false), 500);
+  });
+});
+$('volume').addEventListener('input', () => { audio.muted = false; paintVolume(); });
 // A tap anywhere else, or Escape, puts the slider away
 addEventListener('pointerdown', e => { if (!e.target.closest('#volPop, #volButton')) showVolume(false); });
 addEventListener('keydown', e => {
@@ -1377,7 +1426,7 @@ $('colors').onclick = () => {
 $('hue').oninput = e => paint(fromHue(Number(e.target.value)));
 $('hue').onchange = e => edit('theme', {name:'hue:' + e.target.value});
 
-api('/api/library').then(d => { db = d; $('volume').value = db.volume ?? 100; audio.volume = $('volume').value / 100; show('lists'); const save = () => api('/api/offline', {}).catch(() => {});
+api('/api/library').then(d => { db = d; $('volume').value = db.volume ?? 100; audio.volume = $('volume').value / 100; paintVolume(); show('lists'); const save = () => api('/api/offline', {}).catch(() => {});
   save(); addEventListener('online', save); syncAll(); setInterval(syncAll, 30 * 60 * 1000); }).catch(e => say(e.message));
 </script>
 </html>
