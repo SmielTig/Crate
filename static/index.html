@@ -228,6 +228,35 @@ body:not(.np-open) #thumb .art{width:44px;height:44px}
 body:not(.np-open) #barArtist{display:block;grid-column:2;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body:not(.np-open) #now{grid-column:2}
 }
+footer{z-index:6}
+#mini{position:relative}
+#volPop{position:absolute;right:10px;bottom:calc(100% + 8px);width:min(240px,70vw);padding:12px 16px;border-radius:999px;background:var(--deck);box-shadow:0 6px 20px #0006}
+#volPop[hidden]{display:none}
+#volume{display:block;width:100%;accent-color:var(--hot)}
+body.np-open #volPop{background:#2a211e}
+.aero #volPop{background:#1592d8}
+@media(min-width:760px){#volButton{position:absolute;right:0}}
+#npCtl{display:none}
+.qrow.now{background:#ffffff1f;border-radius:8px}
+#np{overflow-x:hidden}
+#np .npside>.row button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;box-shadow:none;color:inherit;flex:1;justify-content:center}
+#np .npside>.row button[aria-pressed=true]{background:none;border-bottom-color:currentColor;color:inherit}
+nav button::after{content:"";position:absolute;top:50%;left:50%;width:72px;height:72px;margin:-36px;border-radius:50%;background:currentColor;opacity:0;transform:scale(.4);pointer-events:none;transition:opacity .45s,transform .45s}
+nav button:active::after{opacity:.22;transform:scale(1);transition:none}
+@media(max-width:759px){
+body.np-reading footer{display:none!important}
+body.np-reading #np{bottom:0}
+#np.reading #npClose{display:none}
+#np.reading .npwrap{display:block}
+#np.reading .npnow{position:sticky;top:-12px;z-index:2;height:68px;grid-template-columns:48px minmax(0,1fr) auto;background:var(--tint,#33251f)}
+#np.reading #npArt{width:48px}
+#np.reading .npnow h2{white-space:nowrap;overflow:hidden;font-size:1rem;grid-column:2}
+#np.reading .npnow p{grid-column:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#np.reading #npCtl{display:flex;grid-column:3;grid-row:1/3}
+#np.reading #npCtl button{border:0;background:none;color:#fff;box-shadow:none;min-width:40px;min-height:44px;padding:0}
+#np.reading #npCtl svg{margin:0}
+#np.reading .npside>.row{top:56px;background:var(--tint,#33251f);border-radius:14px 14px 0 0}
+}
 </style>
 <main>
   <h1>Crate</h1>
@@ -236,8 +265,7 @@ body:not(.np-open) #now{grid-column:2}
   </button>
   <dialog id="picker">
     <h2>Settings</h2>
-    <small>Version 37</small>
-    <label class="mine">Volume <input id="volume" type="range" min="0" max="100" value="100"></label>
+    <small>Version 39</small>
     <h3>Colors</h3>
     <div id="themes" class="row"></div>
     <label class="mine">Make your own <input id="hue" type="range" min="0" max="359" value="220"></label>
@@ -260,7 +288,7 @@ body:not(.np-open) #now{grid-column:2}
 <section id="np" aria-label="Now playing" hidden>
   <button id="npClose" class="back" aria-label="Close now playing"></button>
   <div class="npwrap">
-    <div class="npnow"><span id="npArt" class="art"></span><h2 id="npTitle"></h2><p id="npArtist"></p></div>
+    <div class="npnow"><span id="npArt" class="art"></span><h2 id="npTitle"></h2><p id="npArtist"></p><div id="npCtl"><button id="npPrev" aria-label="Previous"></button><button id="npPlay" aria-label="Play or pause"></button><button id="npNext2" aria-label="Next"></button></div></div>
     <div class="npside">
       <div class="row"><button id="npQueueTab" aria-pressed="true">Up next</button><button id="npLyricsTab" aria-pressed="false">Lyrics</button></div>
       <div id="npQueue"><h3 id="npFrom"></h3><div id="npNext"></div></div>
@@ -276,6 +304,7 @@ body:not(.np-open) #now{grid-column:2}
   <form method="dialog"><button>Done</button></form>
 </dialog>
 <footer>
+  <div id="volPop" hidden><input id="volume" type="range" min="0" max="100" value="100" aria-label="Volume"></div>
   <div id="dl" hidden><progress id="bar" max="100" aria-label="Download progress"></progress> <span id="pct"></span></div>
   <div id="info" role="button" tabindex="0" title="Open now playing"><span id="thumb" hidden></span><b id="now">Nothing playing</b><small id="barArtist"></small><span id="time">0:00</span></div>
   <div id="mini">
@@ -284,6 +313,7 @@ body:not(.np-open) #now{grid-column:2}
     <button id="play">Play</button>
     <button id="next">Next</button>
     <button id="repeat" aria-pressed="false">Repeat: off</button>
+    <button id="volButton" aria-label="Volume" aria-expanded="false" aria-controls="volPop"></button>
   </div>
   <input id="seek" type="range" min="0" max="100" value="0" aria-label="Seek">
   <nav>
@@ -298,7 +328,7 @@ body:not(.np-open) #now{grid-column:2}
 function report(text) {
   const box = document.getElementById('errors');
   box.hidden = false;
-  box.textContent += 'v37: ' + text + '\n';
+  box.textContent += 'v39: ' + text + '\n';
   box.onclick = () => { box.hidden = true; box.textContent = ''; };
 }
 window.addEventListener('error', e => report(`${e.message} (line ${e.lineno})`));
@@ -314,6 +344,7 @@ const busy = new Set();
 const fmt = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 
 const ICONS = {
+  'Volume':'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
   'Down':'M6 9l6 6 6-6',
   'More':'M12 5h.01M12 12h.01M12 19h.01',
   'Play next':'M3 6h18M3 12h8M3 18h8M15 12v8l6-4z',
@@ -748,8 +779,11 @@ function light() {
 }
 function lyricsTab(on) {
   lyricsOn = on;
-  $('np').classList.add('reading'); $('np').scrollTop = 0;
+  reading(true); $('np').scrollTop = 0;
+  const changed = $('npLyrics').hidden === on;
   $('npQueue').hidden = on; $('npLyrics').hidden = !on;
+  if (changed && !still()) $(on ? 'npLyrics' : 'npQueue').animate(
+    [{transform:`translateX(${on ? 100 : -100}%)`}, {transform:'none'}], {duration:250, easing:'ease-out'});
   $('npQueueTab').setAttribute('aria-pressed', !on);
   $('npLyricsTab').setAttribute('aria-pressed', on);
   lit = -1; drawLyrics(); light();
@@ -762,6 +796,7 @@ function drawCorner() {
   document.body.classList.toggle('cornered', on);
   $('thumb').hidden = !s;
   $('barArtist').textContent = s?.artist || '';
+  requestAnimationFrame(() => marquee($('now')));
   if (!s) return;
   if (cornerId !== s.id) { cornerId = s.id; $('cornerArt').replaceChildren(art(s.id)); $('thumb').replaceChildren(art(s.id)); }
   $('cornerName').textContent = s.title;
@@ -809,7 +844,7 @@ function grip(row, title) {
       touched = Date.now();
       // Move the neighbours around the held row until it sits under the finger
       let x;
-      while ((x = row.previousElementSibling) && m.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2) row.after(x);
+      while ((x = row.previousElementSibling) && !x.classList.contains('now') && m.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2) row.after(x);
       while ((x = row.nextElementSibling) && m.clientY > x.getBoundingClientRect().top + x.offsetHeight / 2) row.before(x);
       const edge = $('np').getBoundingClientRect();
       if (m.clientY < edge.top + 50) $('np').scrollTop -= 14;
@@ -842,16 +877,46 @@ function tint(id, box) {
   };
   img.src = '/cover/' + id;
 }
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Scrolls a title that is too long to fit
+function marquee(box) {
+  const key = box.textContent + box.clientWidth;
+  if (!box.clientWidth || box.dataset.m === key) return;
+  box.dataset.m = key;
+  box.getAnimations().forEach(a => a.cancel());
+  const over = box.scrollWidth - box.clientWidth;
+  if (over < 2 || still()) return;
+  box.animate([{textIndent:'0', offset:0}, {textIndent:'0', offset:.2}, {textIndent:`-${over}px`, offset:.8}, {textIndent:`-${over}px`, offset:1}],
+    {duration:4000 + over * 40, iterations:Infinity});
+}
+// On phones, Up next and Lyrics slide up as a sheet with a small player on top
+function reading(on) {
+  const was = $('np').classList.contains('reading');
+  $('np').classList.toggle('reading', on);
+  document.body.classList.toggle('np-reading', on);
+  if (on && !was && !still() && matchMedia('(max-width:759px)').matches)
+    document.querySelector('.npside').animate([{transform:'translateY(60vh)'}, {transform:'none'}], {duration:280, easing:'ease-out'});
+  marquee($('npTitle'));
+}
 function drawNP() {
   if ($('np').hidden) return;
   drawLyrics();
   const s = db.songs[queue[pos]];
   $('npTitle').textContent = s ? s.title : 'Nothing playing';
   $('npArtist').textContent = s ? s.artist : '';
+  marquee($('npTitle'));
   if (artFor !== (s?.id || '')) { artFor = s?.id || ''; bigArt(artFor); tint(artFor, $('np')); }
   $('npFrom').textContent = from ? `From ${from}` : '';
   if (dragging) return;
   const next = $('npNext'); next.replaceChildren();
+  if (s) {
+    const row = el('div'); row.className = 'qrow now';
+    const b = el('button', '', () => audio.paused ? audio.play() : audio.pause()); b.className = 'q';
+    const txt = el('span'); txt.className = 'txt';
+    txt.append(el('b', s.title), el('small', s.artist));
+    b.append(art(s.id), txt, el('small', fmt(s.duration || 0)));
+    row.append(b); next.append(row);
+  }
   queue.forEach((id, i) => {
     const x = db.songs[id];
     if (i <= pos || !x) return;
@@ -863,12 +928,12 @@ function drawNP() {
     row.append(b, grip(row, x.title));
     next.append(row);
   });
-  if (!next.children.length) next.append(el('p', repeat === 'all' ? 'The queue starts over after this song.' : 'Nothing else is queued.'));
+  if (!next.querySelector('.grip')) next.append(el('p', repeat === 'all' ? 'The queue starts over after this song.' : 'Nothing else is queued.'));
 }
 function showNP(on) {
   $('np').hidden = !on;
   document.body.classList.toggle('np-open', on);
-  if (on) $('np').classList.remove('reading');
+  reading(false);
   document.querySelector('main').inert = on;
   drawCorner();
   if (on) { lit = -1; drawNP(); light(); $('npClose').focus(); }
@@ -877,9 +942,14 @@ function showNP(on) {
 let searching = false;
 function openPlaylist(name) { searching = false; filter = ''; openList = name; tab = 'songs'; show('lists'); }
 function goBack() {
+  if (!$('volPop').hidden) { $('volPop').hidden = true; $('volButton').setAttribute('aria-expanded', false); return true; }
   const open = document.querySelector('dialog[open]');
   if (open) { open.close(); return true; }
-  if (!$('np').hidden) { showNP(false); return true; }
+  if (!$('np').hidden) {
+    if ($('np').classList.contains('reading') && matchMedia('(max-width:759px)').matches) reading(false);
+    else showNP(false);
+    return true;
+  }
   if (view !== 'lists' || !openList) return false;
   openPlaylist('');
   return true;
@@ -1013,7 +1083,20 @@ $('seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.valu
 $('info').onclick = () => showNP($('np').hidden);
 $('info').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showNP($('np').hidden); } };
 $('npClose').innerHTML = svg('Down');
-document.querySelector('.npnow').onclick = () => $('np').classList.remove('reading');
+document.querySelector('.npnow').onclick = e => { if (!e.target.closest('button')) reading(false); };
+[['npPrev','prev','Previous'], ['npPlay','play','Play'], ['npNext2','next','Next']].forEach(([mine, theirs, icon]) => {
+  $(mine).innerHTML = svg(icon); $(mine).onclick = () => $(theirs).click();
+});
+['play','pause'].forEach(t => audio.addEventListener(t, () => $('npPlay').innerHTML = svg(audio.paused ? 'Play' : 'Pause')));
+let swipe = null;
+const side = document.querySelector('.npside');
+side.addEventListener('touchstart', e => swipe = e.target.closest('.grip') ? null : e.touches[0], {passive:true});
+side.addEventListener('touchend', e => {
+  if (!swipe) return;
+  const t = e.changedTouches[0], x = t.clientX - swipe.clientX, y = t.clientY - swipe.clientY;
+  swipe = null;
+  if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y) && (x < 0) !== lyricsOn) lyricsTab(x < 0);
+}, {passive:true});
 $('corner').onclick = () => showNP(true);
 $('npClose').onclick = () => showNP(false);
 $('npQueueTab').onclick = () => lyricsTab(false);
@@ -1033,6 +1116,15 @@ document.querySelectorAll('dialog').forEach(d => {
   d.addEventListener('click', e => { if (began && outside(e)) d.close(); began = false; });
 });
 
+const showVolume = on => { $('volPop').hidden = !on; $('volButton').setAttribute('aria-expanded', on); };
+$('volButton').innerHTML = svg('Volume');
+$('volButton').onclick = () => { showVolume($('volPop').hidden); if (!$('volPop').hidden) $('volume').focus(); };
+// A tap anywhere else, or Escape, puts the slider away
+addEventListener('pointerdown', e => { if (!e.target.closest('#volPop, #volButton')) showVolume(false); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || $('volPop').hidden) return;
+  e.stopImmediatePropagation(); showVolume(false); $('volButton').focus();
+}, true);
 $('volume').oninput = e => audio.volume = e.target.value / 100;
 $('volume').onchange = e => edit('volume', {level:Number(e.target.value)});
 
