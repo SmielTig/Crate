@@ -291,6 +291,13 @@ body.np-open #mini button svg{width:26px;height:26px}
 body.np-open #mini #play svg{width:30px;height:30px;fill:currentColor}
 body.np-open footer #mini button[aria-pressed=true]::after{content:"";position:absolute;bottom:3px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#fff}
 }
+#np #npLyrics{background:#000000a6;border-radius:14px;padding:12px 8px;color:#fff;text-shadow:none}
+#np #npLyrics .line{background:none;box-shadow:none;border:0;color:#fff;text-shadow:none;opacity:.55}
+#np #npLyrics .line.sung{opacity:.38}
+#np #npLyrics .line.on{opacity:1;color:#ffe45c;font-size:1.6rem;font-weight:800}
+@media(prefers-reduced-motion:no-preference){button:not(.grip):not(.hit):not(.q):not(.line):not(:disabled):active{scale:.9}}
+#np #npMore,html.aero body button.more{border:0}
+html.aero body button.more:not(.round){background:none;box-shadow:none}
 </style>
 <main>
   <h1>Crate</h1>
@@ -299,7 +306,7 @@ body.np-open footer #mini button[aria-pressed=true]::after{content:"";position:a
   </button>
   <dialog id="picker">
     <h2>Settings</h2>
-    <small>Version 40</small>
+    <small>Version 43</small>
     <h3>Colors</h3>
     <div id="themes" class="row"></div>
     <label class="mine">Make your own <input id="hue" type="range" min="0" max="359" value="220"></label>
@@ -364,7 +371,7 @@ body.np-open footer #mini button[aria-pressed=true]::after{content:"";position:a
 function report(text) {
   const box = document.getElementById('errors');
   box.hidden = false;
-  box.textContent += 'v40: ' + text + '\n';
+  box.textContent += 'v43: ' + text + '\n';
   box.onclick = () => { box.hidden = true; box.textContent = ''; };
 }
 window.addEventListener('error', e => report(`${e.message} (line ${e.lineno})`));
@@ -1173,6 +1180,14 @@ addEventListener('keydown', e => {
   if (e.key !== 'Escape' || $('volPop').hidden) return;
   e.stopImmediatePropagation(); showVolume(false); $('volButton').focus();
 }, true);
+// Buttons spring when tapped; wide rows move less so they don't jump around
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || b.matches('.grip') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const k = b.offsetWidth > 160 ? .25 : 1;
+  b.animate([1, 1 - .18 * k, 1 + .12 * k, 1 - .04 * k, 1].map(v => ({scale:v})), {duration:420, easing:'ease-out'});
+}, true);
+
 $('volume').oninput = e => audio.volume = e.target.value / 100;
 $('volume').onchange = e => edit('volume', {level:Number(e.target.value)});
 
