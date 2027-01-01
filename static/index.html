@@ -305,6 +305,10 @@ body.np-open #volPop{background:#130d0c}
 #volume::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,#fff var(--v,100%),#ffffff66 var(--v,100%))}
 #volume::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5px;border-radius:50%;background:#fff}
 footer #volButton[aria-expanded=true],body.np-open footer #mini #volButton[aria-expanded=true]{background:#ffffff33}
+#np #npLyrics .line{filter:blur(1.6px);transform-origin:left}
+#np #npLyrics .line.soon{filter:none;opacity:.9}
+#np #npLyrics .line.on,#np #npLyrics.browsing .line,#np #npLyrics .line:focus-visible{filter:none}
+@media(prefers-reduced-motion:no-preference){#np #npLyrics .line{transition:filter .3s,opacity .3s}}
 </style>
 <main>
   <h1>Crate</h1>
@@ -313,7 +317,7 @@ footer #volButton[aria-expanded=true],body.np-open footer #mini #volButton[aria-
   </button>
   <dialog id="picker">
     <h2>Settings</h2>
-    <small>Version 45</small>
+    <small>Version 46</small>
     <h3>Colors</h3>
     <div id="themes" class="row"></div>
     <label class="mine">Make your own <input id="hue" type="range" min="0" max="359" value="220"></label>
@@ -378,7 +382,7 @@ footer #volButton[aria-expanded=true],body.np-open footer #mini #volButton[aria-
 function report(text) {
   const box = document.getElementById('errors');
   box.hidden = false;
-  box.textContent += 'v45: ' + text + '\n';
+  box.textContent += 'v46: ' + text + '\n';
   box.onclick = () => { box.hidden = true; box.textContent = ''; };
 }
 window.addEventListener('error', e => report(`${e.message} (line ${e.lineno})`));
@@ -829,9 +833,20 @@ function light() {
   if (!lines.length || $('np').hidden || !lyricsOn) return;
   let now = -1;
   while (now + 1 < lines.length && lines[now + 1].at <= audio.currentTime + .2) now++;
+  // The next line comes into focus shortly before it is sung
+  const next = lines[now + 1];
+  const soon = !!next && !audio.paused && next.at - audio.currentTime < .9;
+  lines.forEach((x, i) => {
+    const early = soon && i === now + 1;
+    if (early && !x.b.classList.contains('soon') && !still())
+      x.b.animate([{translate:'0 0', scale:1}, {translate:'0 -8px', scale:1.04}, {translate:'0 0', scale:1}],
+        {duration:450, easing:'ease-out'});
+    x.b.classList.toggle('soon', early);
+  });
+  // Everything stays sharp while the person is scrolling through
+  $('npLyrics').classList.toggle('browsing', Date.now() - touched < 4000);
   if (now === lit) return;
   lit = now;
-  if (now >= 0) fadeUp(lines[now].b);
   lines.forEach((x, i) => { x.b.classList.toggle('on', i === now); x.b.classList.toggle('sung', i < now); });
   // Leave the view alone for a few seconds after the person scrolls
   if (now >= 0 && Date.now() - touched > 4000) lines[now].b.scrollIntoView({block:'center', behavior:'smooth'});
