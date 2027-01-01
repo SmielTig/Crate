@@ -189,6 +189,45 @@ button.more svg{margin:0;stroke-width:3.5}
 dialog::backdrop{background:linear-gradient(#0006,#000e)}
 #recap{max-height:85vh;overflow-y:auto}
 .aero #recap .row{border-color:#ffffffcc}
+#np{--bg:#17110f;--fg:#fff;--line:#ffffff2e;color:#fff;background:linear-gradient(var(--tint,#33251f),#130d0c 80%)}
+.aero #np .q{background:#ffffff18;border-color:#ffffff33;color:#fff}
+.hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:16px;border-radius:16px;color:#fff;--fg:#fff;background:linear-gradient(var(--tint,#3a3f5c),#111)}
+.hero .cover{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;width:min(62vw,260px);aspect-ratio:1;border-radius:8px;overflow:hidden}
+.hero h2{padding:0;margin:8px 0 0;overflow-wrap:anywhere}
+.actions{display:flex;gap:18px;align-items:center;margin-top:8px}
+.actions button.round{width:52px;height:52px;min-width:52px;padding:0;border-radius:50%;border:0;background:#ffffff1f;color:#fff}
+.actions button.main{width:64px;height:64px;background:#fff;color:#111}
+.actions button svg{margin:0}
+#barArtist{display:none}
+@media(max-width:759px){
+#npClose{display:block}
+.npwrap{min-height:100%;align-content:space-between}
+#npArt{width:min(82vw,42vh);border-radius:10px}
+.npnow h2,.npnow p{text-align:left}
+.npnow h2{font-size:1.5rem}
+.npnow p{opacity:.7}
+.npside>.row{justify-content:space-around;border:0}
+.npside>.row button{border:0;background:none;text-transform:uppercase;font-weight:700}
+#np:not(.reading) :is(#npQueue,#npLyrics){display:none}
+#np.reading .npwrap{align-content:start}
+body.np-open footer{display:flex;flex-direction:column;gap:6px;background:#130d0c;border:0;box-shadow:none;color:#fff;padding-bottom:20px}
+body.np-open footer :is(nav,#now,#thumb,#barArtist){display:none!important}
+body.np-open #seek{order:-2}
+body.np-open #info{order:-1}
+body.np-open #mini{justify-content:space-between}
+body.np-open #mini button{border:0;background:none;color:#fff}
+body.np-open #play{width:72px;height:72px;border-radius:50%;background:#fff;color:#111}
+body:not(.np-open) footer{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:6px}
+body:not(.np-open) footer :is(#dl,#seek,nav){grid-column:1/-1}
+body:not(.np-open) footer :is(#shuffle,#repeat,#time){display:none}
+body:not(.np-open) #mini{flex-wrap:nowrap}
+body:not(.np-open) #mini button{border:0;min-width:44px}
+body:not(.np-open) #info{display:grid;grid-template-columns:auto 1fr;column-gap:10px;justify-content:stretch;align-items:center;text-align:left;min-width:0}
+body:not(.np-open) #thumb{grid-row:span 2}
+body:not(.np-open) #thumb .art{width:44px;height:44px}
+body:not(.np-open) #barArtist{display:block;grid-column:2;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body:not(.np-open) #now{grid-column:2}
+}
 </style>
 <main>
   <h1>Crate</h1>
@@ -197,7 +236,7 @@ dialog::backdrop{background:linear-gradient(#0006,#000e)}
   </button>
   <dialog id="picker">
     <h2>Settings</h2>
-    <small>Version 36</small>
+    <small>Version 37</small>
     <label class="mine">Volume <input id="volume" type="range" min="0" max="100" value="100"></label>
     <h3>Colors</h3>
     <div id="themes" class="row"></div>
@@ -238,7 +277,7 @@ dialog::backdrop{background:linear-gradient(#0006,#000e)}
 </dialog>
 <footer>
   <div id="dl" hidden><progress id="bar" max="100" aria-label="Download progress"></progress> <span id="pct"></span></div>
-  <div id="info" role="button" tabindex="0" title="Open now playing"><span id="thumb" hidden></span><b id="now">Nothing playing</b><span id="time">0:00</span></div>
+  <div id="info" role="button" tabindex="0" title="Open now playing"><span id="thumb" hidden></span><b id="now">Nothing playing</b><small id="barArtist"></small><span id="time">0:00</span></div>
   <div id="mini">
     <button id="shuffle" aria-pressed="false">Shuffle</button>
     <button id="prev">Previous</button>
@@ -259,7 +298,7 @@ dialog::backdrop{background:linear-gradient(#0006,#000e)}
 function report(text) {
   const box = document.getElementById('errors');
   box.hidden = false;
-  box.textContent += 'v36: ' + text + '\n';
+  box.textContent += 'v37: ' + text + '\n';
   box.onclick = () => { box.hidden = true; box.textContent = ''; };
 }
 window.addEventListener('error', e => report(`${e.message} (line ${e.lineno})`));
@@ -275,6 +314,7 @@ const busy = new Set();
 const fmt = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 
 const ICONS = {
+  'Down':'M6 9l6 6 6-6',
   'More':'M12 5h.01M12 12h.01M12 19h.01',
   'Play next':'M3 6h18M3 12h8M3 18h8M15 12v8l6-4z',
   'Back':'M20 12H4M11 5l-7 7 7 7',
@@ -627,7 +667,7 @@ function render() {
   if (view !== 'search') {
     ids = view === 'library' ? newest() : (db.playlists[openList] || []);
     songs = ids.map(i => db.songs[i]).filter(Boolean);
-    if (songs.length) list.append(el('button', 'Play all', () =>
+    if (songs.length && view !== 'lists') list.append(el('button', 'Play all', () =>
       start(ids, shuffle ? ids[Math.floor(Math.random() * ids.length)] : ids[0])));
   }
   const wanted = view === 'search' ? '' : filter.trim().toLowerCase();
@@ -708,7 +748,7 @@ function light() {
 }
 function lyricsTab(on) {
   lyricsOn = on;
-  $('np').classList.toggle('reading', on); $('np').scrollTop = 0;
+  $('np').classList.add('reading'); $('np').scrollTop = 0;
   $('npQueue').hidden = on; $('npLyrics').hidden = !on;
   $('npQueueTab').setAttribute('aria-pressed', !on);
   $('npLyricsTab').setAttribute('aria-pressed', on);
@@ -721,6 +761,7 @@ function drawCorner() {
   $('corner').hidden = !on;
   document.body.classList.toggle('cornered', on);
   $('thumb').hidden = !s;
+  $('barArtist').textContent = s?.artist || '';
   if (!s) return;
   if (cornerId !== s.id) { cornerId = s.id; $('cornerArt').replaceChildren(art(s.id)); $('thumb').replaceChildren(art(s.id)); }
   $('cornerName').textContent = s.title;
@@ -786,13 +827,28 @@ function grip(row, title) {
   };
   return g;
 }
+// Colours a panel with a darkened average of the song's cover
+function tint(id, box) {
+  box.style.removeProperty('--tint');
+  if (!id) return;
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const c = document.createElement('canvas').getContext('2d');
+      c.drawImage(img, 0, 0, 1, 1);
+      const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+      box.style.setProperty('--tint', `rgb(${r * .4 | 0},${g * .4 | 0},${b * .4 | 0})`);
+    } catch {}  // a cover that is not saved yet cannot be read
+  };
+  img.src = '/cover/' + id;
+}
 function drawNP() {
   if ($('np').hidden) return;
   drawLyrics();
   const s = db.songs[queue[pos]];
   $('npTitle').textContent = s ? s.title : 'Nothing playing';
   $('npArtist').textContent = s ? s.artist : '';
-  if (artFor !== (s?.id || '')) { artFor = s?.id || ''; bigArt(artFor); }
+  if (artFor !== (s?.id || '')) { artFor = s?.id || ''; bigArt(artFor); tint(artFor, $('np')); }
   $('npFrom').textContent = from ? `From ${from}` : '';
   if (dragging) return;
   const next = $('npNext'); next.replaceChildren();
@@ -811,6 +867,8 @@ function drawNP() {
 }
 function showNP(on) {
   $('np').hidden = !on;
+  document.body.classList.toggle('np-open', on);
+  if (on) $('np').classList.remove('reading');
   document.querySelector('main').inert = on;
   drawCorner();
   if (on) { lit = -1; drawNP(); light(); $('npClose').focus(); }
@@ -836,8 +894,22 @@ function show(v) {
     const back = el('button', '', goBack);
     back.innerHTML = svg('Back'); back.className = 'back';
     back.setAttribute('aria-label', 'Back to playlists');
-    const head = el('div'); head.className = 'head';
-    head.append(el('h2', openList), more('Playlist options', () => {
+    const all = db.playlists[openList].filter(i => db.songs[i]);
+    const hero = el('div'); hero.className = 'hero';
+    const cover = el('div'); cover.className = 'cover';
+    const four = all.length >= 4 ? all.slice(0, 4) : [all[0] || ''];
+    if (four.length === 1) cover.classList.add('one');
+    four.forEach(id => cover.append(art(id)));
+    const mins = Math.round(all.reduce((n, i) => n + (db.songs[i].duration || 0), 0) / 60);
+    const round = (icon, label, action) => {
+      const b = el('button', '', action); b.innerHTML = svg(icon); b.className = 'round';
+      b.setAttribute('aria-label', label); b.disabled = !all.length;
+      return b;
+    };
+    const play = round('Play', 'Play', () => start(all, all[0], openList));
+    play.classList.add('main');
+    const actions = el('div'); actions.className = 'actions';
+    const options = more('Playlist options', () => {
       const items = [];
       if (db.sources?.[openList]) items.push(item('Sync now', () =>
         importList('https://www.youtube.com/playlist?list=' + db.sources[openList].list, openList)));
@@ -847,14 +919,21 @@ function show(v) {
         $('menu').close(); await edit('delete_list', {name:openList}); openPlaylist('');
       }));
       openMenu(openList, items);
-    }));
+    });
+    options.classList.add('round');
+    actions.append(
+      round('Shuffle', 'Shuffle play', () => { if (!shuffle) $('shuffle').click(); start(all, all[Math.floor(Math.random() * all.length)], openList); }),
+      play, options);
+    hero.append(cover, el('h2', openList),
+      el('small', `${all.length} ${all.length === 1 ? 'song' : 'songs'} · ${mins >= 60 ? Math.floor(mins / 60) + ' hr ' : ''}${mins % 60} min`), actions);
+    tint(four[0], hero);
     const tabs = el('div'); tabs.className = 'row';
     const a = el('button', 'Songs', () => { tab = 'songs'; show('lists'); });
     const r = el('button', 'Recommended', recommend);
     a.setAttribute('aria-pressed', tab === 'songs');
     r.setAttribute('aria-pressed', tab === 'recs');
     tabs.append(a, r);
-    tools.append(back, head, tabs);
+    tools.append(back, hero, tabs);
   } else if (v !== 'library') {
     const form = el('form'), input = el('input');
     input.placeholder = v === 'search' ? 'Song, artist, playlist link or share code' : 'New playlist name';
@@ -933,7 +1012,8 @@ $('seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.valu
 
 $('info').onclick = () => showNP($('np').hidden);
 $('info').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showNP($('np').hidden); } };
-$('npClose').innerHTML = svg('Back');
+$('npClose').innerHTML = svg('Down');
+document.querySelector('.npnow').onclick = () => $('np').classList.remove('reading');
 $('corner').onclick = () => showNP(true);
 $('npClose').onclick = () => showNP(false);
 $('npQueueTab').onclick = () => lyricsTab(false);

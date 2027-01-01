@@ -82,3 +82,10 @@ Only download music you have the right to save.
 
 ## Credits
 This app was coded by Claude Sonnet 5.6, an AI model made by Anthropic.
+
+## License
+Copyright © 2026 SmielTig
+
+Crate is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3 or (at your option) any later version. It comes with no warranty. See [LICENSE](LICENSE) for the full text.
+
+The built-in Bricolage Grotesque font is under the SIL Open Font License ([OFL.txt](OFL.txt)). Other libraries keep their own licenses. This license does not cover music, cover art or lyrics you download with Crate.
