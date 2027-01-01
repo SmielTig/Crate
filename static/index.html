@@ -257,6 +257,40 @@ body.np-reading #np{bottom:0}
 #np.reading #npCtl svg{margin:0}
 #np.reading .npside>.row{top:56px;background:var(--tint,#33251f);border-radius:14px 14px 0 0}
 }
+#chips,#npMore{display:none}
+@media(max-width:759px){
+#np:not([hidden]){display:flex;flex-direction:column}
+#np .npwrap{flex:1 0 auto;min-height:0}
+#np.reading .npwrap{flex:none}
+#np #npClose{align-self:flex-start;flex:none;min-width:44px;min-height:44px;padding:0;background:none;border:0;box-shadow:none;color:#fff}
+#np.reading #npClose{display:none}
+#np #npMore{display:block;position:absolute;top:12px;right:12px;background:none;box-shadow:none;color:#fff}
+#np.reading #npMore{display:none}
+#np #npArt{border:0;box-shadow:none}
+#np:not(.reading) #npArt{width:min(84vw,40vh)}
+#np .npnow{text-shadow:none}
+#np .npside>.row{background:none;border:0;box-shadow:none;padding:0;margin:0}
+#np .npside>.row button{min-height:48px;color:#ffffffa6;text-shadow:none}
+#np:not(.reading) .npside>.row button[aria-pressed=true]{border-bottom-color:transparent;color:#ffffffa6}
+#np.reading .npside>.row button[aria-pressed=true]{color:#fff}
+body.np-open footer{padding:4px 24px 20px;text-shadow:none}
+body.np-open #chips{display:flex;gap:10px;order:-3;margin-bottom:6px}
+body.np-open #chips button{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 16px;border:0;border-radius:999px;background:#ffffff1a;box-shadow:none;color:#fff;text-shadow:none}
+body.np-open #chips #volButton::after{content:"Volume"}
+body.np-open #seek{-webkit-appearance:none;appearance:none;height:24px;background:none}
+body.np-open #seek::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(90deg,#fff var(--p,0%),#ffffff4d var(--p,0%))}
+body.np-open #seek::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-5px;border-radius:50%;background:#fff}
+body.np-open #info{justify-content:stretch;margin-top:-6px;padding:0}
+body.np-open #time{display:flex;flex:1;justify-content:space-between;opacity:.7;font-size:12px}
+body.np-open #time i{display:none}
+body.np-open footer #mini{justify-content:space-between;align-items:center;flex-wrap:nowrap;padding:0}
+body.np-open footer #mini button{position:relative;flex:none;width:48px;height:48px;min-width:48px;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;color:#fff;text-shadow:none}
+body.np-open footer #mini #play{width:72px;height:72px;min-width:72px;background:#fff;color:#111}
+body.np-open #mini button::before{content:none}
+body.np-open #mini button svg{width:26px;height:26px}
+body.np-open #mini #play svg{width:30px;height:30px;fill:currentColor}
+body.np-open footer #mini button[aria-pressed=true]::after{content:"";position:absolute;bottom:3px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#fff}
+}
 </style>
 <main>
   <h1>Crate</h1>
@@ -265,7 +299,7 @@ body.np-reading #np{bottom:0}
   </button>
   <dialog id="picker">
     <h2>Settings</h2>
-    <small>Version 39</small>
+    <small>Version 40</small>
     <h3>Colors</h3>
     <div id="themes" class="row"></div>
     <label class="mine">Make your own <input id="hue" type="range" min="0" max="359" value="220"></label>
@@ -287,6 +321,7 @@ body.np-reading #np{bottom:0}
 </dialog>
 <section id="np" aria-label="Now playing" hidden>
   <button id="npClose" class="back" aria-label="Close now playing"></button>
+  <button id="npMore" class="more" aria-label="Song options"></button>
   <div class="npwrap">
     <div class="npnow"><span id="npArt" class="art"></span><h2 id="npTitle"></h2><p id="npArtist"></p><div id="npCtl"><button id="npPrev" aria-label="Previous"></button><button id="npPlay" aria-label="Play or pause"></button><button id="npNext2" aria-label="Next"></button></div></div>
     <div class="npside">
@@ -304,6 +339,7 @@ body.np-reading #np{bottom:0}
   <form method="dialog"><button>Done</button></form>
 </dialog>
 <footer>
+  <div id="chips"><button id="npSave">Save</button></div>
   <div id="volPop" hidden><input id="volume" type="range" min="0" max="100" value="100" aria-label="Volume"></div>
   <div id="dl" hidden><progress id="bar" max="100" aria-label="Download progress"></progress> <span id="pct"></span></div>
   <div id="info" role="button" tabindex="0" title="Open now playing"><span id="thumb" hidden></span><b id="now">Nothing playing</b><small id="barArtist"></small><span id="time">0:00</span></div>
@@ -328,7 +364,7 @@ body.np-reading #np{bottom:0}
 function report(text) {
   const box = document.getElementById('errors');
   box.hidden = false;
-  box.textContent += 'v39: ' + text + '\n';
+  box.textContent += 'v40: ' + text + '\n';
   box.onclick = () => { box.hidden = true; box.textContent = ''; };
 }
 window.addEventListener('error', e => report(`${e.message} (line ${e.lineno})`));
@@ -933,6 +969,8 @@ function drawNP() {
 function showNP(on) {
   $('np').hidden = !on;
   document.body.classList.toggle('np-open', on);
+  // On the full phone player the volume button sits with Save, above the seek bar
+  $(on && matchMedia('(max-width:759px)').matches ? 'chips' : 'mini').append($('volButton'));
   reading(false);
   document.querySelector('main').inert = on;
   drawCorner();
@@ -1075,7 +1113,8 @@ audio.onplay = () => { control('play', 'Pause', 'Pause'); tell(); };
 audio.onpause = () => { control('play', 'Play', 'Play'); tell(); };
 audio.onended = () => repeat === 'one' ? (audio.currentTime = 0, audio.play()) : step(1);
 audio.ontimeupdate = () => {
-  $('time').textContent = `${fmt(audio.currentTime)} / ${fmt(audio.duration || 0)}`;
+  $('time').innerHTML = `<span>${fmt(audio.currentTime)}</span><i> / </i><span>${fmt(audio.duration || 0)}</span>`;
+  $('seek').style.setProperty('--p', (audio.duration ? audio.currentTime / audio.duration * 100 : 0) + '%');
   $('seek').value = audio.duration ? audio.currentTime / audio.duration * 100 : 0;
 };
 $('seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 100 * audio.duration; };
@@ -1083,6 +1122,15 @@ $('seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.valu
 $('info').onclick = () => showNP($('np').hidden);
 $('info').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showNP($('np').hidden); } };
 $('npClose').innerHTML = svg('Down');
+$('npMore').innerHTML = svg('More');
+$('npMore').onclick = () => { const x = db.songs[queue[pos]]; if (x) songMenu(x); };
+$('npSave').onclick = () => {
+  const x = db.songs[queue[pos]];
+  if (!x) return;
+  const items = Object.keys(db.playlists).filter(n => !db.playlists[n].includes(x.id))
+    .map(n => item(n, () => edit('add', {name:n, id:x.id})));
+  openMenu(items.length ? 'Save to playlist' : 'No other playlists to save to', items);
+};
 document.querySelector('.npnow').onclick = e => { if (!e.target.closest('button')) reading(false); };
 [['npPrev','prev','Previous'], ['npPlay','play','Play'], ['npNext2','next','Next']].forEach(([mine, theirs, icon]) => {
   $(mine).innerHTML = svg(icon); $(mine).onclick = () => $(theirs).click();
