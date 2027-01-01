@@ -184,6 +184,9 @@ button.more svg{margin:0;stroke-width:3.5}
 #np.reading .npnow :is(h2,p){text-align:left;margin:0}
 #np.reading .npnow h2{font-size:1.1rem}
 }
+dialog::backdrop{background:linear-gradient(#0006,#000e)}
+#recap{max-height:85vh;overflow-y:auto}
+.aero #recap .row{border-color:#ffffffcc}
 </style>
 <main>
   <h1>Crate</h1>
@@ -192,11 +195,12 @@ button.more svg{margin:0;stroke-width:3.5}
   </button>
   <dialog id="picker">
     <h2>Settings</h2>
-    <small>Version 30</small>
+    <small>Version 34</small>
     <label class="mine">Volume <input id="volume" type="range" min="0" max="100" value="100"></label>
     <h3>Colors</h3>
     <div id="themes" class="row"></div>
     <label class="mine">Make your own <input id="hue" type="range" min="0" max="359" value="220"></label>
+    <button id="openRecap">Your recap</button>
     <h3>Time listened</h3>
     <div id="stats"></div>
     <form method="dialog"><button>Done</button></form>
@@ -225,6 +229,11 @@ button.more svg{margin:0;stroke-width:3.5}
 </section>
 <button id="corner" hidden><span id="cornerArt"></span><b id="cornerName"></b><small id="cornerArtist"></small></button>
 <dialog id="menu" aria-label="Options"></dialog>
+<dialog id="recap" aria-label="Your recap">
+  <h2>Your recap</h2>
+  <div id="recapBody"></div>
+  <form method="dialog"><button>Done</button></form>
+</dialog>
 <footer>
   <div id="dl" hidden><progress id="bar" max="100" aria-label="Download progress"></progress> <span id="pct"></span></div>
   <div id="info" role="button" tabindex="0" title="Open now playing"><span id="thumb" hidden></span><b id="now">Nothing playing</b><span id="time">0:00</span></div>
@@ -248,7 +257,7 @@ button.more svg{margin:0;stroke-width:3.5}
 function report(text) {
   const box = document.getElementById('errors');
   box.hidden = false;
-  box.textContent += 'v30: ' + text + '\n';
+  box.textContent += 'v34: ' + text + '\n';
   box.onclick = () => { box.hidden = true; box.textContent = ''; };
 }
 window.addEventListener('error', e => report(`${e.message} (line ${e.lineno})`));
@@ -810,7 +819,8 @@ function showNP(on) {
 let searching = false;
 function openPlaylist(name) { searching = false; filter = ''; openList = name; tab = 'songs'; show('lists'); }
 function goBack() {
-  if ($('menu').open) { $('menu').close(); return true; }
+  const open = document.querySelector('dialog[open]');
+  if (open) { open.close(); return true; }
   if (!$('np').hidden) { showNP(false); return true; }
   if (view !== 'lists' || !openList) return false;
   openPlaylist('');
@@ -931,7 +941,19 @@ $('npLyricsTab').onclick = () => lyricsTab(true);
 audio.addEventListener('timeupdate', light);
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('np').hidden && !document.querySelector('dialog[open]')) showNP(false); });
 
+// Tapping the dimmed space behind a dialog closes it
+document.querySelectorAll('dialog').forEach(d => {
+  const outside = e => {
+    const r = d.getBoundingClientRect();
+    return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+  };
+  let began = false;  // so dragging a slider off the edge does not close it
+  d.addEventListener('pointerdown', e => began = outside(e));
+  d.addEventListener('click', e => { if (began && outside(e)) d.close(); began = false; });
+});
+
 $('volume').oninput = e => audio.volume = e.target.value / 100;
+$('volume').onchange = e => edit('volume', {level:Number(e.target.value)});
 
 ['tSearch', 'tLib', 'tLists'].forEach(i => $(i).insertAdjacentHTML('afterbegin', svg($(i).textContent)));
 control('shuffle', 'Shuffle', 'Shuffle');
@@ -1043,6 +1065,75 @@ function showStats() {
     if (at === frames.length - 1) clearInterval(raceTimer);
   }, 120);
 }
+let span = 'week', back = 0;
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+// First and last day of this week, month or year, or of one "back" periods ago
+function period() {
+  const t = new Date(), y = t.getFullYear(), m = t.getMonth();
+  if (span === 'year') return [new Date(y - back, 0, 1), new Date(y - back, 11, 31)];
+  if (span === 'month') return [new Date(y, m - back, 1), new Date(y, m - back + 1, 0)];
+  const monday = t.getDate() - (t.getDay() + 6) % 7 - back * 7;
+  return [new Date(y, m, monday), new Date(y, m, monday + 6)];
+}
+function showRecap() {
+  const box = $('recapBody'); box.replaceChildren();
+  const [from, to] = period(), first = iso(from), last = iso(to);
+  const songs = [], artists = new Map();
+  Object.entries(db.stats || {}).forEach(([id, x]) => {
+    const secs = Object.entries(x.days || {}).reduce((n, [d, v]) => d >= first && d <= last ? n + v : n, 0);
+    if (!secs) return;
+    const artist = x.artist || 'Unknown';
+    songs.push({id, name:x.title, artist, secs});
+    artists.set(artist, (artists.get(artist) || 0) + secs);
+  });
+  const tabs = el('div'); tabs.className = 'row';
+  [['week','Week'], ['month','Month'], ['year','Year']].forEach(([k, label]) => {
+    const b = el('button', label, () => { span = k; back = 0; showRecap(); });
+    b.setAttribute('aria-pressed', span === k);
+    tabs.append(b);
+  });
+  const nav = el('div'); nav.className = 'row';
+  const short = {month:'short', day:'numeric'};
+  const title = span === 'year' ? String(from.getFullYear())
+    : span === 'month' ? from.toLocaleDateString(undefined, {month:'long', year:'numeric'})
+    : `${from.toLocaleDateString(undefined, short)} to ${to.toLocaleDateString(undefined, short)}`;
+  const name = el('b', title); name.style.textAlign = 'center';
+  const name_box = el('div'); name_box.style.minWidth = '0'; name_box.style.textAlign = 'center'; name_box.append(name);
+  const older = el('button', '‹', () => { back++; showRecap(); });
+  older.setAttribute('aria-label', 'Earlier');
+  const newer = el('button', '›', () => { back--; showRecap(); });
+  newer.setAttribute('aria-label', 'Later'); newer.disabled = !back;
+  nav.append(older, name_box, newer);
+  box.append(tabs, nav);
+  if (!songs.length) return box.append(el('p', 'Nothing played in this time.'));
+
+  const ranked = [...artists].sort((a, b) => b[1] - a[1]);
+  songs.sort((a, b) => b.secs - a.secs);
+  const cards = el('div'); cards.className = 'cards';
+  [['Time listened', spent(songs.reduce((n, x) => n + x.secs, 0))], ['Top artist', ranked[0][0]]].forEach(([k, v]) => {
+    const c = el('div'); c.append(el('small', k), el('b', v)); cards.append(c);
+  });
+  box.append(cards, el('h3', 'Top songs'));
+  songs.slice(0, 5).forEach((x, i) => {
+    const row = el('div'); row.className = 'row song';
+    const txt = el('span'); txt.className = 'txt';
+    txt.append(el('b', x.name), el('small', `${x.artist}, ${spent(x.secs)}`));
+    const hit = el('span'); hit.className = 'hit';
+    hit.append(el('b', String(i + 1)), art(x.id), txt);
+    row.append(hit); box.append(row);
+  });
+  box.append(el('h3', 'Top artists'));
+  ranked.slice(0, 5).forEach(([n, secs], i) => {
+    const row = el('div'); row.className = 'stat';
+    row.append(el('span', `${i + 1}. ${n}`), el('b', spent(secs)));
+    box.append(row);
+  });
+}
+$('openRecap').onclick = async () => {
+  span = 'week'; back = 0;
+  $('picker').close(); showRecap(); $('recap').showModal();
+  await flush(); showRecap();  // include the song playing now
+};
 $('colors').onclick = () => {
   showStats(); $('picker').showModal();  // open at once, then refresh the totals
   flush().then(showStats);
@@ -1050,6 +1141,6 @@ $('colors').onclick = () => {
 $('hue').oninput = e => paint(fromHue(Number(e.target.value)));
 $('hue').onchange = e => edit('theme', {name:'hue:' + e.target.value});
 
-api('/api/library').then(d => { db = d; show('search'); syncAll(); setInterval(syncAll, 30 * 60 * 1000); }).catch(e => say(e.message));
+api('/api/library').then(d => { db = d; $('volume').value = db.volume ?? 100; audio.volume = $('volume').value / 100; show('lists'); syncAll(); setInterval(syncAll, 30 * 60 * 1000); }).catch(e => say(e.message));
 </script>
 </html>

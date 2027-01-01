@@ -27,6 +27,9 @@ Crate picks up to three songs from a playlist, reads YouTube's mix for each and 
 ### Settings and stats
 The gear icon holds the volume, preset themes, a slider for your own color and your listening time. The bar race shows your top eight creators or songs, building up day by day.
 
+### Recap
+**Your recap** in settings shows time listened, top songs and top artists for a week, month or year, ranked by listening time.
+
 ### Android extras
 Music keeps playing with the screen locked, with previous, play/pause and next controls. Downloads hold the phone awake until they finish. Swiping Crate away from recent apps stops both, and some phones need battery restrictions turned off.
 
