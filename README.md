@@ -78,7 +78,5 @@ Push the project to GitHub and add your own signing key as the repository secret
 ## Where songs are saved
 On desktop, in `Music/Crate` in your home folder. On Android, inside the app, so uninstalling deletes them.
 
-Only download music you have the right to save.
-
 ## Credits
 This app was coded by Claude Sonnet 5.6, an AI model made by Anthropic.
