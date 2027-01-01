@@ -333,6 +333,8 @@ def edit():
         elif action == "rename_song" and vid in db["songs"] and (d.get("title") or "").strip():
             db["songs"][vid]["title"] = d["title"].strip()[:200]
             (DATA / "lyrics" / f"{vid}.json").unlink(missing_ok=True)
+        elif action == "fade":
+            db["fade"] = bool(d.get("on"))
         elif action == "volume":
             db["volume"] = min(max(int(d.get("level", 100)), 0), 100)
         elif action == "theme" and name:

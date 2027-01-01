@@ -317,7 +317,8 @@ footer #volButton[aria-expanded=true],body.np-open footer #mini #volButton[aria-
   </button>
   <dialog id="picker">
     <h2>Settings</h2>
-    <small>Version 46</small>
+    <small>Version 47</small>
+    <label class="mine"><input id="fade" type="checkbox" checked> Fade between songs</label>
     <h3>Colors</h3>
     <div id="themes" class="row"></div>
     <label class="mine">Make your own <input id="hue" type="range" min="0" max="359" value="220"></label>
@@ -382,7 +383,7 @@ footer #volButton[aria-expanded=true],body.np-open footer #mini #volButton[aria-
 function report(text) {
   const box = document.getElementById('errors');
   box.hidden = false;
-  box.textContent += 'v46: ' + text + '\n';
+  box.textContent += 'v47: ' + text + '\n';
   box.onclick = () => { box.hidden = true; box.textContent = ''; };
 }
 window.addEventListener('error', e => report(`${e.message} (line ${e.lineno})`));
@@ -872,7 +873,7 @@ function drawCorner() {
   $('barArtist').textContent = s?.artist || '';
   requestAnimationFrame(() => marquee($('now')));
   if (!s) return;
-  if (cornerId !== s.id) { cornerId = s.id; $('cornerArt').replaceChildren(art(s.id)); $('thumb').replaceChildren(art(s.id)); }
+  if (cornerId !== s.id) { cornerId = s.id; $('cornerArt').replaceChildren(art(s.id)); $('thumb').replaceChildren(art(s.id)); glide($('thumb'), $('now'), $('barArtist'), $('cornerArt')); }
   $('cornerName').textContent = s.title;
   $('cornerArtist').textContent = s.artist;
   $('corner').setAttribute('aria-label', `Open now playing: ${s.title}`);
@@ -979,7 +980,7 @@ function drawNP() {
   $('npTitle').textContent = s ? s.title : 'Nothing playing';
   $('npArtist').textContent = s ? s.artist : '';
   marquee($('npTitle'));
-  if (artFor !== (s?.id || '')) { artFor = s?.id || ''; bigArt(artFor); tint(artFor, $('np')); }
+  if (artFor !== (s?.id || '')) { artFor = s?.id || ''; bigArt(artFor); tint(artFor, $('np')); glide($('npArt'), $('npTitle'), $('npArtist')); }
   $('npFrom').textContent = from ? `From ${from}` : '';
   if (dragging) return;
   const next = $('npNext'); next.replaceChildren();
@@ -1252,7 +1253,19 @@ document.addEventListener('click', e => {
   b.animate([1, 1 - .18 * k, 1 + .12 * k, 1 - .04 * k, 1].map(v => ({scale:v})), {duration:420, easing:'ease-out'});
 }, true);
 
-$('volume').oninput = e => audio.volume = e.target.value / 100;
+// The chosen volume, turned down near the start and end of a song when fading is on
+function setLevel() {
+  const t = audio.currentTime, d = audio.duration;
+  let ease = 1;
+  if ($('fade').checked && d > 12) ease = Math.max(.05, Math.min(1, .2 + t / 1.5, (d - t) / 3));
+  audio.volume = $('volume').value / 100 * ease;
+}
+['timeupdate', 'play', 'seeked', 'loadedmetadata'].forEach(t => audio.addEventListener(t, setLevel));
+$('fade').onchange = e => { setLevel(); edit('fade', {on:e.target.checked}); };
+// Lets a new song's cover and title glide in
+const glide = (...boxes) => still() || boxes.forEach(b => b.animate(
+  [{opacity:0, translate:'24px 0', offset:0}], {duration:450, easing:'ease-out'}));
+$('volume').oninput = setLevel;
 $('volume').onchange = e => edit('volume', {level:Number(e.target.value)});
 
 ['tSearch', 'tLib', 'tLists'].forEach(i => $(i).insertAdjacentHTML('afterbegin', svg($(i).textContent)));
@@ -1441,7 +1454,7 @@ $('colors').onclick = () => {
 $('hue').oninput = e => paint(fromHue(Number(e.target.value)));
 $('hue').onchange = e => edit('theme', {name:'hue:' + e.target.value});
 
-api('/api/library').then(d => { db = d; $('volume').value = db.volume ?? 100; audio.volume = $('volume').value / 100; paintVolume(); show('lists'); const save = () => api('/api/offline', {}).catch(() => {});
+api('/api/library').then(d => { db = d; $('volume').value = db.volume ?? 100; $('fade').checked = db.fade ?? true; setLevel(); paintVolume(); show('lists'); const save = () => api('/api/offline', {}).catch(() => {});
   save(); addEventListener('online', save); syncAll(); setInterval(syncAll, 30 * 60 * 1000); }).catch(e => say(e.message));
 </script>
 </html>
