@@ -2,10 +2,11 @@
 import json, os, random, re, sys, threading
 from datetime import date
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 from werkzeug.serving import make_server
 from flask import Flask, abort, jsonify, request, send_from_directory
 from yt_dlp import YoutubeDL
+from yt_dlp.networking import Request
 
 # A windowed .exe has no console, so give logging somewhere to write
 if sys.stdout is None:
@@ -122,6 +123,57 @@ def library():
     return jsonify(load())
 
 
+def names(title, artist):
+    """Turns a YouTube title and channel into a likely song name and singer."""
+    title = re.sub(r"[(\[【][^)\]】]*(official|video|audio|lyric|visuali|remaster|\bmv\b|\bhd\b)[^)\]】]*[)\]】]",
+                   "", title, flags=re.I).strip()
+    artist = re.sub(r"\s*(- Topic|VEVO|Official)$", "", artist, flags=re.I).strip()
+    if " - " in title:
+        artist, title = title.split(" - ", 1)
+    return title.strip(), artist.split(",")[0].strip()
+
+
+def plain_name(text):
+    return re.sub(r"\W", "", (text or "").casefold())
+
+
+@app.get("/api/lyrics")
+def lyrics():
+    vid = valid_id(request.args.get("id"))
+    cached = DATA / "lyrics" / f"{vid}.json"
+    if cached.exists():
+        return jsonify(json.loads(cached.read_text(encoding="utf-8")))
+    song = load()["songs"].get(vid) or abort(404)
+    title, artist = names(song["title"], song.get("artist", ""))
+    length = song.get("duration") or 0
+    try:
+        found = []
+        with YoutubeDL({"quiet": True}) as ydl:  # same certificates and proxy as downloads
+            for query in ({"track_name": title, "artist_name": artist}, {"q": f"{artist} {title}"}):
+                req = Request("https://lrclib.net/api/search?" + urlencode(query),
+                              headers={"User-Agent": "Crate (https://github.com/SmielTig/Crate)"})
+                found = [x for x in json.loads(ydl.urlopen(req).read())
+                         if plain_name(x.get("trackName")) == plain_name(title)
+                         and (x.get("syncedLyrics") or x.get("plainLyrics"))]
+                if found:
+                    break
+    except Exception as e:
+        return jsonify(error=str(e)), 502
+    if not found:
+        return jsonify(synced="", plain="")
+    off = lambda x: abs((x.get("duration") or 0) - length)
+    # Prefer the right singer, then timed lyrics, then the closest length
+    best = min(found, key=lambda x: (plain_name(artist) not in plain_name(x.get("artistName")),
+                                     not (x.get("syncedLyrics") and off(x) <= 5), off(x)))
+    synced = best.get("syncedLyrics") or ""
+    plain = best.get("plainLyrics") or re.sub(r"\[[\d:.]+\] ?", "", synced)
+    # Timing from a different cut of the song would light up the wrong lines
+    data = {"synced": synced if off(best) <= 5 else "", "plain": plain}
+    cached.parent.mkdir(exist_ok=True)
+    cached.write_text(json.dumps(data), encoding="utf-8")
+    return jsonify(data)
+
+
 @app.post("/api/download")
 def download():
     vid = valid_id((request.get_json() or {}).get("id"))
@@ -199,6 +251,7 @@ def edit():
                              "owned": list(owned & set(d["ids"]))}
         elif action == "rename_song" and vid in db["songs"] and (d.get("title") or "").strip():
             db["songs"][vid]["title"] = d["title"].strip()[:200]
+            (DATA / "lyrics" / f"{vid}.json").unlink(missing_ok=True)
         elif action == "theme" and name:
             db["theme"] = name
         elif action == "listen" and vid in db["songs"]:

@@ -13,6 +13,8 @@ Play, pause, skip and seek. **Shuffle** mixes the current queue. **Repeat** cycl
 ### Library and playlists
 Every downloaded song is in your Library. You can filter it by title or artist, rename songs and add them to playlists. Removing a song from a playlist keeps the file. Holding **Delete** in the Library removes it from your device.
 
+Playlists show as a grid of covers. Tap the song name in the player to open **Now playing**, with large art and the songs up next. Its **Lyrics** tab gets lyrics from [LRCLIB](https://lrclib.net) and lights up each line as it is sung; tap a line to jump there. Lyrics found once are saved for offline use.
+
 ### YouTube playlist sync
 Paste a public or unlisted playlist link to import it. Crate checks it at startup, every 30 minutes while running, and when you press **Sync now**. New videos are downloaded and removed ones leave the playlist. A file is deleted only if syncing downloaded it and no other playlist uses it.
 
